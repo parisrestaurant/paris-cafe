@@ -1,0 +1,326 @@
+'use client';
+
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { ExternalLink, Search } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
+import { useCatalog } from '@/context/CatalogContext';
+import { useToast } from '@/components/Toast';
+import { CafeOrder, OrderStatus } from '@/types';
+import { formatINR } from '@/lib/utils';
+import { formatDateTimeIST } from '@/lib/timezone';
+
+export function OrdersAdminTab() {
+  const { getToken } = useAuth();
+  const { settings, refreshCatalog } = useCatalog();
+  const { showToast } = useToast();
+
+  const [orders, setOrders] = useState<CafeOrder[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | OrderStatus>('all');
+  const [selectedOrder, setSelectedOrder] = useState<CafeOrder | null>(null);
+
+  const loadOrders = useCallback(async () => {
+    try {
+      const token = await getToken();
+      if (!token) return;
+      const res = await fetch('/api/orders?scope=all', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setOrders(data.orders || []);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [getToken]);
+
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      controller.abort();
+      if (active) setLoading(false);
+    }, 8000);
+
+    (async () => {
+      try {
+        const token = await getToken();
+        if (!token || !active) return;
+        const res = await fetch('/api/orders?scope=all', {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
+        });
+        if (res.ok && active) {
+          const data = await res.json();
+          setOrders(data.orders || []);
+        }
+      } catch {
+        // ignore abort/network error
+      } finally {
+        clearTimeout(timer);
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [getToken]);
+
+  const handleStatusChange = async (order: CafeOrder, nextStatus: OrderStatus) => {
+    let reason: string | undefined;
+    if (nextStatus === 'Cancelled') {
+      const promptReason = window.prompt(
+        `Enter reason for cancelling ${order.orderNumber}:`
+      );
+      if (!promptReason || promptReason.trim().length < 3) return;
+      reason = promptReason.trim();
+    }
+    const token = await getToken();
+    const res = await fetch(`/api/orders/${order.id}/status`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ status: nextStatus, reason }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast(data.error || 'Failed to update status', 'error');
+      return;
+    }
+    showToast(`${order.orderNumber} updated to ${nextStatus}`, 'success');
+    loadOrders();
+  };
+
+  const toggleKotSetting = async (
+    key: 'kotSoundEnabled' | 'kotAutoAccept',
+    val: boolean
+  ) => {
+    const token = await getToken();
+    await fetch('/api/admin/settings', {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ [key]: val }),
+    });
+    await refreshCatalog();
+    showToast('KOT operational setting updated', 'success');
+  };
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return orders.filter((o) => {
+      if (statusFilter !== 'all' && o.status !== statusFilter) return false;
+      if (q) {
+        const hay = `${o.orderNumber} ${o.customerName} ${o.customerPhone}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [orders, search, statusFilter]);
+
+  return (
+    <div className="space-y-6">
+      <div className="rounded-3xl border border-[#8C5214]/20 bg-[#FCF5EB] p-5 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 className="font-display text-2xl font-semibold text-[#2B0E12]">
+            KOT &amp; Kitchen Operations
+          </h2>
+          <p className="text-xs text-[#6A4B42]">
+            Configure kitchen alert behavior or open the live Kanban KOT display
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="inline-flex items-center gap-2 rounded-full border border-[#8C5214]/20 bg-[#F5DFC2] px-3.5 py-1.5 text-xs font-medium">
+            <input
+              type="checkbox"
+              checked={settings.kotSoundEnabled}
+              onChange={(e) => toggleKotSetting('kotSoundEnabled', e.target.checked)}
+            />
+            KOT Sound Alerts
+          </label>
+          <label className="inline-flex items-center gap-2 rounded-full border border-[#8C5214]/20 bg-[#F5DFC2] px-3.5 py-1.5 text-xs font-medium">
+            <input
+              type="checkbox"
+              checked={settings.kotAutoAccept}
+              onChange={(e) => toggleKotSetting('kotAutoAccept', e.target.checked)}
+            />
+            Auto-Accept Orders
+          </label>
+          <Link
+            href="/kot"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#45030D] px-4 py-2 text-xs font-semibold text-[#FCF5EB]"
+          >
+            Open Live KOT Board
+            <ExternalLink className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+      </div>
+
+      <div className="rounded-3xl border border-[#8C5214]/20 bg-[#FCF5EB] p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="relative">
+            <Search className="w-4 h-4 text-[#6A4B42] absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search order ID, name, phone..."
+              className="rounded-full border border-[#8C5214]/25 bg-[#F5DFC2]/50 pl-9 pr-4 py-2 text-xs"
+            />
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              ['all', 'Received', 'Accepted', 'Preparing', 'Ready', 'Completed', 'Cancelled'] as const
+            ).map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => setStatusFilter(s)}
+                className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                  statusFilter === s
+                    ? 'bg-[#45030D] text-[#FCF5EB]'
+                    : 'bg-[#F5DFC2] text-[#6A4B42]'
+                }`}
+              >
+                {s === 'all' ? 'All' : s}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {loading ? (
+          <p className="text-sm text-[#6A4B42]">Loading orders...</p>
+        ) : filtered.length === 0 ? (
+          <p className="text-sm text-[#6A4B42] py-6 text-center">No matching orders.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-[#8C5214]/15 text-[#8C5214] uppercase">
+                <tr>
+                  <th className="py-2.5 pr-4">Order</th>
+                  <th className="py-2.5 pr-4">Customer</th>
+                  <th className="py-2.5 pr-4">Items</th>
+                  <th className="py-2.5 pr-4">Total</th>
+                  <th className="py-2.5 pr-4">Status</th>
+                  <th className="py-2.5">Details</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#8C5214]/10">
+                {filtered.map((o) => (
+                  <tr key={o.id}>
+                    <td className="py-3 pr-4">
+                      <span className="font-mono font-bold text-[#2B0E12]">
+                        {o.orderNumber}
+                      </span>
+                      <span className="block text-[11px] text-[#6A4B42]">
+                        {formatDateTimeIST(o.createdAt)}
+                      </span>
+                    </td>
+                    <td className="py-3 pr-4">
+                      <span className="font-medium text-[#2B0E12] block">
+                        {o.customerName}
+                      </span>
+                      <span className="font-mono text-[#6A4B42]">{o.customerPhone}</span>
+                    </td>
+                    <td className="py-3 pr-4 max-w-xs">
+                      {o.items.map((i) => `${i.quantity}x ${i.name}`).join(', ')}
+                    </td>
+                    <td className="py-3 pr-4 font-semibold">{formatINR(o.totalAmount)}</td>
+                    <td className="py-3 pr-4">
+                      <select
+                        value={o.status}
+                        onChange={(e) =>
+                          handleStatusChange(o, e.target.value as OrderStatus)
+                        }
+                        className="rounded-lg border border-[#8C5214]/25 bg-[#F5DFC2] px-2.5 py-1 text-xs font-semibold"
+                      >
+                        {(
+                          [
+                            'Received',
+                            'Accepted',
+                            'Preparing',
+                            'Ready',
+                            'Completed',
+                            'Cancelled',
+                          ] as OrderStatus[]
+                        ).map((st) => (
+                          <option key={st} value={st}>
+                            {st}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="py-3">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedOrder(o)}
+                        className="text-[#45030D] font-semibold hover:underline"
+                      >
+                        View
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {selectedOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#2B0E12]/50 p-4">
+          <div className="w-full max-w-lg rounded-3xl border border-[#8C5214]/25 bg-[#FCF5EB] p-6 space-y-4 shadow-xl">
+            <div className="flex justify-between items-start">
+              <div>
+                <h3 className="font-mono text-2xl font-bold text-[#2B0E12]">
+                  {selectedOrder.orderNumber}
+                </h3>
+                <p className="text-xs text-[#6A4B42]">
+                  {selectedOrder.customerName} · {selectedOrder.customerPhone}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedOrder(null)}
+                className="rounded-full bg-[#F5DFC2] px-3 py-1 text-xs font-semibold"
+              >
+                Close
+              </button>
+            </div>
+            <div className="space-y-2 border-y border-[#8C5214]/15 py-3 text-xs">
+              {selectedOrder.items.map((i, idx) => (
+                <div key={idx} className="space-y-0.5">
+                  <div className="flex justify-between gap-2">
+                    <span className={i.cancelled ? 'line-through text-red-700' : ''}>
+                      {i.quantity}x {i.name} {i.cancelled ? '(Cancelled)' : ''}
+                    </span>
+                    <span className="font-semibold">{formatINR(i.lineTotal)}</span>
+                  </div>
+                  {i.cancelledCustomizations && i.cancelledCustomizations.length > 0 && (
+                    <p className="text-[11px] text-red-700 line-through">
+                      Removed: {i.cancelledCustomizations.map((c) => c.optionLabel).join(', ')}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+            <div className="flex justify-between text-sm font-bold">
+              <span>Grand Total</span>
+              <span>{formatINR(selectedOrder.totalAmount)}</span>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,440 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { QRCodeSVG } from 'qrcode.react';
+import {
+  Award,
+  Check,
+  ClipboardList,
+  Coffee,
+  Gift,
+  History,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+} from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
+import { useCatalog } from '@/context/CatalogContext';
+import { RewardRedemption, StampTransaction } from '@/types';
+import { formatDateTimeIST } from '@/lib/timezone';
+import { getOrderCancellationSummary } from '@/lib/utils';
+import { useToast } from '@/components/Toast';
+import { BrandMark } from '@/components/BrandMark';
+import { UserAvatar } from '@/components/UserAvatar';
+
+export default function LoyaltyPage() {
+  const { profile, loyalty, latestOrder, loading, authError, signInWithGoogle, getToken } = useAuth();
+  const { settings, rewards } = useCatalog();
+  const { showToast } = useToast();
+
+  const [transactions, setTransactions] = useState<StampTransaction[]>([]);
+  const [redemptions, setRedemptions] = useState<RewardRedemption[]>([]);
+  const [rotating, setRotating] = useState(false);
+
+  useEffect(() => {
+    if (!profile) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const token = await getToken();
+        if (!token || cancelled) return;
+        const res = await fetch('/api/loyalty', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.ok && !cancelled) {
+          const data = await res.json();
+          setTransactions(data.transactions || []);
+          setRedemptions(data.redemptions || []);
+        }
+      } catch {
+        // ignore transient errors
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [profile, getToken, loyalty?.updatedAt]);
+
+  const handleRotateQr = async () => {
+    setRotating(true);
+    try {
+      const token = await getToken();
+      if (!token) return;
+      const res = await fetch('/api/loyalty', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        showToast('Loyalty QR code refreshed', 'success');
+      }
+    } finally {
+      setRotating(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-4xl px-4 py-14 text-center text-sm text-[#6A4B42]">
+        Loading your Paris Cafe Loyalty Card...
+      </div>
+    );
+  }
+
+  if (!settings.loyaltyEnabled) {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-16 text-center space-y-3">
+        <Award className="w-10 h-10 text-[#8C5214] mx-auto" />
+        <h1 className="font-display text-4xl font-semibold text-[#2B0E12]">
+          Loyalty Program Temporarily Paused
+        </h1>
+        <p className="text-sm text-[#6A4B42]">
+          Our stamp card program is currently being updated by Paris Cafe management.
+        </p>
+      </div>
+    );
+  }
+
+  if (!profile) {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-16 text-center space-y-5">
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#B16A10]/18 text-[#45030D]">
+          <Award className="w-8 h-8" />
+        </div>
+        <h1 className="font-display text-4xl sm:text-5xl font-semibold text-[#2B0E12]">
+          Paris Cafe Digital Stamp Card
+        </h1>
+        <p className="text-sm sm:text-base text-[#6A4B42] max-w-lg mx-auto leading-relaxed">
+          Collect {settings.defaultRewardThreshold} verified visit stamps in-cafe to unlock{' '}
+          <strong className="text-[#2B0E12]">{settings.defaultRewardItem}</strong>. Sign in with Google to open your personal loyalty card.
+        </p>
+        {authError && (
+          <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-800 max-w-md mx-auto">
+            {authError}
+          </p>
+        )}
+        <button
+          type="button"
+          onClick={() =>
+            signInWithGoogle().catch((e) =>
+              showToast(e instanceof Error ? e.message : 'Sign-in failed', 'error')
+            )
+          }
+          className="whitespace-nowrap rounded-full bg-[#45030D] px-6 py-3 text-sm font-semibold text-[#FCF5EB] hover:bg-[#320209] transition-colors"
+        >
+          Sign In with Google
+        </button>
+      </div>
+    );
+  }
+
+  const activeReward =
+    rewards.filter((r) => r.isActive).sort((a, b) => a.requiredStamps - b.requiredStamps)[0];
+  const threshold = activeReward?.requiredStamps || settings.defaultRewardThreshold || 10;
+  const currentStamps = loyalty?.currentCycleStamps ?? 0;
+  const unlockedRedemptions = redemptions.filter((r) => r.status === 'unlocked');
+  const redeemedHistory = redemptions.filter((r) => r.status !== 'unlocked');
+
+  return (
+    <div className="mx-auto max-w-5xl px-4 py-4 sm:py-8 sm:px-6 lg:px-8 space-y-5 sm:space-y-8 pb-28">
+      <div className="flex flex-wrap items-end justify-between gap-3 sm:gap-4 border-b border-[#8C5214]/15 pb-3.5 sm:pb-4">
+        <div className="flex items-start gap-3">
+          <UserAvatar
+            src={profile.photoURL}
+            name={profile.displayName}
+            className="h-12 w-12 sm:h-14 sm:w-14 rounded-2xl border border-[#8C5214]/25 mt-1"
+            textClassName="text-lg"
+          />
+          <div>
+            <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.16em] text-[#8C5214]">
+              {settings.businessName} · Madikeri Loyalty Club
+            </p>
+            <h1 className="font-display text-3xl sm:text-5xl font-semibold text-[#2B0E12]">
+              {profile.displayName}
+            </h1>
+            <p className="text-xs text-[#6A4B42] mt-0.5 sm:mt-1">
+              {profile.phoneNumber ? `Mobile: ${profile.phoneNumber}` : profile.email}
+            </p>
+            <div className="flex flex-wrap items-center gap-2 mt-2">
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase ${
+                  profile.status === 'active'
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : 'bg-red-100 text-red-800'
+                }`}
+              >
+                Account: {profile.status}
+              </span>
+              {latestOrder && (
+                <Link
+                  href={`/orders/${latestOrder.id}`}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#45030D]/25 bg-[#FCF5EB] px-2.5 py-0.5 text-[11px] font-semibold text-[#45030D] hover:bg-[#45030D] hover:text-[#FCF5EB] transition-colors"
+                >
+                  <ClipboardList className="w-3 h-3 shrink-0" />
+                  Order {latestOrder.orderNumber}: {latestOrder.status}
+                  {getOrderCancellationSummary(latestOrder).hasPartialCancellation && (
+                    <span className="rounded-full bg-red-100 px-1.5 py-0.5 text-[9px] font-bold text-red-700">
+                      Item/Topping Cancelled
+                    </span>
+                  )}
+                </Link>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="w-full sm:w-auto grid grid-cols-2 sm:flex items-center gap-2.5 sm:gap-3">
+          <div className="rounded-2xl border border-[#8C5214]/20 bg-[#FCF5EB] px-3.5 py-2 sm:px-4 sm:py-2.5 text-center">
+            <span className="text-[10px] sm:text-[11px] uppercase tracking-wider text-[#8C5214] block">
+              Lifetime Stamps
+            </span>
+            <span className="font-display text-xl sm:text-2xl font-bold text-[#2B0E12]">
+              {loyalty?.lifetimeStamps ?? 0}
+            </span>
+          </div>
+          <div className="rounded-2xl border border-[#8C5214]/20 bg-[#FCF5EB] px-3.5 py-2 sm:px-4 sm:py-2.5 text-center">
+            <span className="text-[10px] sm:text-[11px] uppercase tracking-wider text-[#8C5214] block">
+              Rewards Claimed
+            </span>
+            <span className="font-display text-xl sm:text-2xl font-bold text-[#45030D]">
+              {loyalty?.lifetimeRedemptions ?? 0}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Physical-Inspired Digital Stamp Card + Server QR */}
+      <div className="grid gap-4 sm:gap-6 lg:grid-cols-12 items-stretch">
+        <div className="lg:col-span-7 rounded-2xl sm:rounded-3xl border border-[#8C5214]/25 bg-[#FCF5EB] p-4 sm:p-8 flex flex-col justify-between shadow-sm">
+          <div className="flex items-start justify-between gap-3 sm:gap-4 mb-4 sm:mb-6">
+            <div className="flex items-center gap-3">
+              <BrandMark className="w-10 h-10" />
+              <div>
+                <h2 className="font-display text-2xl font-semibold text-[#2B0E12]">
+                  Cafe Visit Stamp Card
+                </h2>
+                <p className="text-xs text-[#6A4B42]">
+                  {currentStamps} of {threshold} stamps collected toward{' '}
+                  <span className="font-semibold text-[#45030D]">
+                    {activeReward?.rewardItemName || settings.defaultRewardItem}
+                  </span>
+                </p>
+              </div>
+            </div>
+            <span className="rounded-full bg-[#B16A10]/18 px-3 py-1 text-xs font-bold text-[#45030D]">
+              {currentStamps}/{threshold}
+            </span>
+          </div>
+
+          {/* Stamp Grid */}
+          <div className="grid grid-cols-5 gap-3 sm:gap-4 my-2">
+            {Array.from({ length: threshold }).map((_, index) => {
+              const filled = index < currentStamps;
+              const isFinal = index === threshold - 1;
+              return (
+                <div
+                  key={index}
+                  className={`aspect-square rounded-2xl border flex flex-col items-center justify-center transition-all ${
+                    filled
+                      ? 'border-[#45030D] bg-[#45030D] text-[#FCF5EB] shadow-xs'
+                      : isFinal
+                        ? 'border-dashed border-[#8C5214] bg-[#F5DFC2] text-[#8C5214]'
+                        : 'border-[#8C5214]/25 bg-[#F5DFC2]/60 text-[#8C5214]/50'
+                  }`}
+                >
+                  {filled ? (
+                    <Check className="w-5 h-5 stroke-[2.5]" />
+                  ) : isFinal ? (
+                    <Gift className="w-5 h-5" />
+                  ) : (
+                    <Coffee className="w-4 h-4" />
+                  )}
+                  <span className="text-[10px] font-mono mt-1">
+                    {isFinal ? 'FREE' : `#${index + 1}`}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="mt-6 pt-4 border-t border-[#8C5214]/15 flex flex-wrap items-center justify-between gap-2 text-xs text-[#6A4B42]">
+            <span className="inline-flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-[#45030D]" />
+              Staff-validated in-cafe only · Max {settings.maxStampsPerDay} stamps/day
+            </span>
+            <span>
+              {Math.max(0, threshold - currentStamps)} more stamp
+              {threshold - currentStamps === 1 ? '' : 's'} to unlock reward
+            </span>
+          </div>
+        </div>
+
+        {/* Customer QR Code Panel */}
+        <div className="lg:col-span-5 rounded-3xl border border-[#8C5214]/25 bg-[#EAD0AE]/70 p-6 sm:p-8 flex flex-col items-center justify-between text-center space-y-4">
+          <div className="space-y-1">
+            <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-[#FCF5EB] px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-[#8C5214]">
+              <Sparkles className="w-3 h-3 shrink-0" />
+              Counter QR
+            </span>
+            <h3 className="font-display text-2xl font-semibold text-[#2B0E12]">
+              Show to Barista / Staff
+            </h3>
+            <p className="text-xs text-[#6A4B42]">
+              Token rotates automatically after every stamp for security.
+            </p>
+          </div>
+
+          <div className="rounded-3xl border border-[#8C5214]/20 bg-white p-5 shadow-sm">
+            {loyalty?.qrToken ? (
+              <QRCodeSVG
+                value={loyalty.qrToken}
+                size={180}
+                fgColor="#2B0E12"
+                bgColor="#FFFFFF"
+                level="M"
+              />
+            ) : (
+              <div className="h-[180px] w-[180px] flex items-center justify-center text-xs text-[#6A4B42]">
+                Generating QR...
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-2 w-full">
+            <p className="font-mono text-xs font-semibold text-[#2B0E12] bg-[#FCF5EB] rounded-full py-1.5 px-4 border border-[#8C5214]/15 inline-block">
+              {loyalty?.qrToken || '---'}
+            </p>
+            <div>
+              <button
+                type="button"
+                disabled={rotating}
+                onClick={handleRotateQr}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#45030D] hover:underline disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${rotating ? 'animate-spin' : ''}`} />
+                Refresh QR Token
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Unlocked Rewards Ready to Redeem */}
+      <section className="space-y-4">
+        <h2 className="font-display text-3xl font-semibold text-[#2B0E12]">
+          Available Rewards ({unlockedRedemptions.length})
+        </h2>
+
+        {unlockedRedemptions.length === 0 ? (
+          <div className="rounded-2xl border border-[#8C5214]/18 bg-[#FCF5EB] p-6 text-sm text-[#6A4B42]">
+            No unlocked rewards right now. Collect {threshold} stamps to unlock{' '}
+            <strong className="text-[#2B0E12]">
+              {activeReward?.rewardItemName || settings.defaultRewardItem}
+            </strong>
+            .
+          </div>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2">
+            {unlockedRedemptions.map((r) => (
+              <div
+                key={r.id}
+                className="rounded-2xl border border-[#45030D]/35 bg-[#FCF5EB] p-5 flex items-center justify-between gap-4 shadow-xs"
+              >
+                <div className="space-y-1.5">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-900">
+                    <Gift className="w-3 h-3" />
+                    Unlocked Voucher
+                  </span>
+                  <h3 className="font-display text-2xl font-semibold text-[#2B0E12]">
+                    {r.rewardItemName}
+                  </h3>
+                  <p className="font-mono text-sm font-bold text-[#45030D]">
+                    Code: {r.redemptionCode}
+                  </p>
+                  <p className="text-xs text-[#6A4B42]">
+                    Valid until {formatDateTimeIST(r.expiresAt)} · Present to staff at counter
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[#8C5214]/15 bg-white p-2 shrink-0">
+                  <QRCodeSVG value={r.qrPayload} size={84} fgColor="#2B0E12" />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Stamp & Redemption History */}
+      <div className="grid gap-6 md:grid-cols-2">
+        <section className="rounded-3xl border border-[#8C5214]/20 bg-[#FCF5EB] p-6 space-y-4">
+          <div className="flex items-center gap-2">
+            <History className="w-4 h-4 text-[#45030D]" />
+            <h2 className="font-display text-2xl font-semibold text-[#2B0E12]">
+              Stamp History
+            </h2>
+          </div>
+
+          {transactions.length === 0 ? (
+            <p className="text-xs text-[#6A4B42]">No stamp activity recorded yet.</p>
+          ) : (
+            <div className="divide-y divide-[#8C5214]/12">
+              {transactions.map((tx) => (
+                <div key={tx.id} className="py-3 flex items-center justify-between gap-2 text-xs">
+                  <div>
+                    <p className="font-semibold text-[#2B0E12]">
+                      {tx.reason || 'Cafe Visit Stamp'}
+                    </p>
+                    <p className="text-[#6A4B42]">
+                      Issued by {tx.staffName} · {formatDateTimeIST(tx.createdAt)}
+                    </p>
+                  </div>
+                  <span
+                    className={`font-mono font-bold px-2.5 py-1 rounded-full ${
+                      tx.delta > 0
+                        ? 'bg-[#B16A10]/20 text-[#45030D]'
+                        : 'bg-red-100 text-red-800'
+                    }`}
+                  >
+                    {tx.delta > 0 ? `+${tx.delta}` : tx.delta}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="rounded-3xl border border-[#8C5214]/20 bg-[#FCF5EB] p-6 space-y-4">
+          <div className="flex items-center gap-2">
+            <Gift className="w-4 h-4 text-[#8C5214]" />
+            <h2 className="font-display text-2xl font-semibold text-[#2B0E12]">
+              Reward Redemption History
+            </h2>
+          </div>
+
+          {redeemedHistory.length === 0 ? (
+            <p className="text-xs text-[#6A4B42]">No past redemptions yet.</p>
+          ) : (
+            <div className="divide-y divide-[#8C5214]/12">
+              {redeemedHistory.map((r) => (
+                <div key={r.id} className="py-3 flex items-center justify-between gap-2 text-xs">
+                  <div>
+                    <p className="font-semibold text-[#2B0E12]">{r.rewardItemName}</p>
+                    <p className="text-[#6A4B42]">
+                      Code {r.redemptionCode} ·{' '}
+                      {r.redeemedAt
+                        ? `Redeemed ${formatDateTimeIST(r.redeemedAt)}`
+                        : r.status}
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-[#EAD0AE] px-2.5 py-1 font-semibold capitalize text-[#6A4B42]">
+                    {r.status}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}

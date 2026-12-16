@@ -1,0 +1,309 @@
+export type UserRole =
+  | 'super_admin'
+  | 'admin'
+  | 'kitchen_staff'
+  | 'cafe_staff'
+  | 'customer';
+
+export type AccountStatus = 'active' | 'suspended';
+
+export interface UserProfile {
+  uid: string;
+  email: string;
+  displayName: string;
+  photoURL: string;
+  phoneNumber: string | null;
+  phoneVerified: boolean;
+  role: UserRole;
+  status: AccountStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CustomizationOption {
+  id: string;
+  label: string;
+  priceDelta: number;
+}
+
+export interface CustomizationGroup {
+  id: string;
+  name: string;
+  required: boolean;
+  maxSelect: number;
+  options: CustomizationOption[];
+}
+
+export interface MenuCategory {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  sortOrder: number;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MenuItem {
+  id: string;
+  categoryId: string;
+  categoryName: string;
+  name: string;
+  description: string;
+  price: number;
+  imageUrl: string;
+  isVeg: boolean;
+  isAvailable: boolean;
+  isSoldOut: boolean;
+  isFeatured: boolean;
+  isSpecial: boolean;
+  offerBadge: string;
+  customizations: CustomizationGroup[];
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type OrderStatus =
+  | 'Received'
+  | 'Accepted'
+  | 'Preparing'
+  | 'Ready'
+  | 'Completed'
+  | 'Cancelled';
+
+export type OrderType = 'dine_in' | 'takeaway';
+
+export interface SelectedCustomization {
+  groupId: string;
+  groupName: string;
+  optionId: string;
+  optionLabel: string;
+  priceDelta: number;
+}
+
+export interface OrderLineItem {
+  menuItemId: string;
+  name: string;
+  imageUrl: string;
+  isVeg: boolean;
+  quantity: number;
+  unitPrice: number;
+  customizationTotal: number;
+  lineTotal: number;
+  selectedCustomizations: SelectedCustomization[];
+  cancelledCustomizations?: SelectedCustomization[];
+  cancelled?: boolean;
+  cancelReason?: string;
+  notes?: string;
+}
+
+export interface OrderStatusHistoryEntry {
+  status: OrderStatus;
+  changedAt: string;
+  changedByUid: string;
+  changedByName: string;
+  reason?: string;
+}
+
+export interface CafeOrder {
+  id: string;
+  orderNumber: string;
+  customerId: string;
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+  orderType: OrderType;
+  tableNumber?: string;
+  tableVerifiedByQr?: boolean;
+  notes?: string;
+  items: OrderLineItem[];
+  subtotal: number;
+  taxPercentage: number;
+  taxAmount: number;
+  serviceChargePercentage: number;
+  serviceChargeAmount: number;
+  packagingChargeAmount: number;
+  totalAmount: number;
+  status: OrderStatus;
+  cancelReason?: string;
+  idempotencyKey: string;
+  statusHistory: OrderStatusHistoryEntry[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface KotTicket {
+  id: string;
+  orderId: string;
+  orderNumber: string;
+  customerId: string;
+  customerName: string;
+  customerPhone: string;
+  orderType: OrderType;
+  tableNumber?: string;
+  tableVerifiedByQr?: boolean;
+  notes?: string;
+  items: OrderLineItem[];
+  status: OrderStatus;
+  cancelReason?: string;
+  assignedStaffId?: string;
+  assignedStaffName?: string;
+  createdAt: string;
+  updatedAt: string;
+  acceptedAt?: string;
+  preparingAt?: string;
+  readyAt?: string;
+  completedAt?: string;
+}
+
+export interface LoyaltyAccount {
+  userId: string;
+  customerName: string;
+  customerPhone: string | null;
+  totalStamps: number;
+  currentCycleStamps: number;
+  lifetimeStamps: number;
+  lifetimeRedemptions: number;
+  qrToken: string;
+  qrTokenUpdatedAt: string;
+  lastClaimAt: string | null;
+  updatedAt: string;
+}
+
+export interface StampTransaction {
+  id: string;
+  userId: string;
+  customerName: string;
+  delta: number;
+  type: 'earn' | 'manual_issue' | 'manual_reverse';
+  staffId: string;
+  staffName: string;
+  reason?: string;
+  oneTimeTokenId: string;
+  dayKey: string;
+  createdAt: string;
+}
+
+export interface LoyaltyReward {
+  id: string;
+  title: string;
+  description: string;
+  requiredStamps: number;
+  rewardItemName: string;
+  expiryDays: number;
+  isActive: boolean;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RewardRedemption {
+  id: string;
+  userId: string;
+  customerName: string;
+  customerPhone: string | null;
+  rewardId: string;
+  rewardTitle: string;
+  rewardItemName: string;
+  redemptionCode: string;
+  qrPayload: string;
+  status: 'unlocked' | 'redeemed' | 'expired';
+  unlockedAt: string;
+  expiresAt: string;
+  redeemedAt?: string;
+  redeemedByStaffId?: string;
+  redeemedByStaffName?: string;
+}
+
+export interface CafeOffer {
+  id: string;
+  title: string;
+  description: string;
+  badge: string;
+  isActive: boolean;
+}
+
+export interface CafeSettings {
+  id: string;
+  businessName: string;
+  tagline: string;
+  address: string;
+  landmark: string;
+  phone: string;
+  instagramHandle: string;
+  instagramUrl: string;
+  googleMapsUrl: string;
+  heroImageUrl: string;
+  heroEyebrow: string;
+  heroTitle: string;
+  heroSubtitle: string;
+  welcomeMessage: string;
+  footerText: string;
+
+  // Operations & Charges
+  orderingEnabled: boolean;
+  menuAvailable: boolean;
+  operatingHoursText: string;
+  openTime: string;
+  closeTime: string;
+  currency: 'INR';
+  timezone: string;
+  taxPercentage: number;
+  serviceChargePercentage: number;
+  packagingChargeFlat: number;
+
+  // KOT Settings
+  kotSoundEnabled: boolean;
+  kotAutoAccept: boolean;
+
+  // Loyalty Rules
+  loyaltyEnabled: boolean;
+  maxStampsPerDay: number;
+  minClaimIntervalMinutes: number;
+  defaultRewardThreshold: number;
+  defaultRewardItem: string;
+  rewardExpiryDays: number;
+
+  // Google Review Module
+  reviewModuleEnabled: boolean;
+  googleReviewUrl: string;
+  reviewHeadline: string;
+  reviewInvitationText: string;
+  reviewPromptTiming: 'after_order' | 'always' | 'manual';
+
+  // Active Offers
+  offers: CafeOffer[];
+  updatedAt: string;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  actorUid: string;
+  actorName: string;
+  actorRole: UserRole;
+  action: string;
+  targetType: string;
+  targetId: string;
+  details: string;
+  createdAt: string;
+}
+
+export interface CafeTable {
+  id: string;
+  tableNumber: string;
+  label?: string;
+  qrCodeToken: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CartItem {
+  cartLineId: string;
+  menuItem: MenuItem;
+  quantity: number;
+  selectedCustomizations: SelectedCustomization[];
+  notes?: string;
+}
