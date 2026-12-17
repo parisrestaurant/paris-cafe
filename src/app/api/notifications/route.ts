@@ -5,7 +5,6 @@ import { AuthError, handleApiError, verifyRequestAuth } from '@/lib/server/auth'
 import {
   AppNotification,
   CafeOrder,
-  CafeSettings,
   RewardRedemption,
 } from '@/types';
 import { formatINR } from '@/lib/utils';
@@ -15,7 +14,7 @@ export async function GET(request: NextRequest) {
     const ctx = await verifyRequestAuth(request);
     const db = getAdminDb();
 
-    const [notifsSnap, ordersSnap, redemptionsSnap, settingsSnap] = await Promise.all([
+    const [notifsSnap, ordersSnap, redemptionsSnap] = await Promise.all([
       db
         .collection('notifications')
         .where('userId', '==', ctx.uid)
@@ -32,7 +31,6 @@ export async function GET(request: NextRequest) {
         .where('status', '==', 'unlocked')
         .limit(5)
         .get(),
-      db.collection('cafe_settings').doc('main').get(),
     ]);
 
     const stored: AppNotification[] = notifsSnap.docs
@@ -105,25 +103,6 @@ export async function GET(request: NextRequest) {
         createdAt: now,
         isPotential: true,
       });
-    }
-
-    // 4. Active cafe offers from Admin settings
-    if (settingsSnap.exists) {
-      const settings = settingsSnap.data() as CafeSettings;
-      const activeOffers = (settings.offers || []).filter((o) => o.isActive).slice(0, 2);
-      for (const offer of activeOffers) {
-        potential.push({
-          id: `potential-offer-${offer.id}`,
-          userId: ctx.uid,
-          type: 'offer',
-          title: `${offer.badge}: ${offer.title}`,
-          message: offer.description,
-          href: '/menu',
-          readBy: [ctx.uid],
-          createdAt: settings.updatedAt || now,
-          isPotential: true,
-        });
-      }
     }
 
     const unreadCount = stored.filter(

@@ -42,6 +42,7 @@ interface AuthContextValue {
   toggleAlerts: () => Promise<void>;
   retrySync: () => Promise<UserProfile | null>;
   getToken: (forceRefresh?: boolean) => Promise<string | null>;
+  authFetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -151,13 +152,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const fetchUserNotifications = useCallback(async (userObj: User) => {
     try {
-      const token = await userObj.getIdToken();
-      const res = await fetch('/api/notifications', {
+      let token = await userObj.getIdToken();
+      let res = await fetch('/api/notifications', {
         headers: { Authorization: `Bearer ${token}` },
         cache: 'no-store',
       });
+      if (res.status === 401) {
+        token = await userObj.getIdToken(true);
+        res = await fetch('/api/notifications', {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: 'no-store',
+        });
+      }
       if (!res.ok) return;
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       setNotifications((data.notifications || []) as AppNotification[]);
       setPotentialNotifications((data.potential || []) as AppNotification[]);
       setUnreadNotificationCount(Number(data.unreadCount || 0));
@@ -347,12 +355,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         const fetchLatestOrder = async () => {
           try {
-            const token = await resolvedUser.getIdToken();
-            const res = await fetch('/api/orders', {
+            let token = await resolvedUser.getIdToken();
+            let res = await fetch('/api/orders', {
               headers: { Authorization: `Bearer ${token}` },
             });
+            if (res.status === 401) {
+              token = await resolvedUser.getIdToken(true);
+              res = await fetch('/api/orders', {
+                headers: { Authorization: `Bearer ${token}` },
+              });
+            }
             if (res.ok && active) {
-              const data = await res.json();
+              const data = await res.json().catch(() => ({}));
               const orderList = (data.orders || []) as CafeOrder[];
               setLatestOrder(pickDisplayOrder(orderList));
               processOrderAlerts(orderList);
@@ -552,8 +566,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const getToken = useCallback(
     async (forceRefresh = false) => {
-      if (!firebaseUser) return null;
-      return firebaseUser.getIdToken(forceRefresh);
+      const targetUser = firebaseUser || getClientAuth().currentUser;
+      if (!targetUser) return null;
+      return targetUser.getIdToken(forceRefresh);
+    },
+    [firebaseUser]
+  );
+
+  const authFetch = useCallback(
+    async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      const targetUser = firebaseUser || getClientAuth().currentUser;
+      if (!targetUser) {
+        throw new Error('Authentication required');
+      }
+      const makeRequest = async (forceRefresh: boolean) => {
+        const token = await targetUser.getIdToken(forceRefresh);
+        const headers = new Headers(init.headers);
+        headers.set('Authorization', `Bearer ${token}`);
+        return fetch(input, { ...init, headers });
+      };
+      const res = await makeRequest(false);
+      if (res.status === 401) {
+        return makeRequest(true);
+      }
+      return res;
     },
     [firebaseUser]
   );
@@ -581,6 +617,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         toggleAlerts,
         retrySync,
         getToken,
+        authFetch,
       }}
     >
       {children}

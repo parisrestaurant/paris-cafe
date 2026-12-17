@@ -30,18 +30,26 @@ export async function GET(request: NextRequest) {
     const snap = await db
       .collection('cafe_tables')
       .where('qrCodeToken', '==', code)
-      .where('isActive', '==', true)
       .limit(1)
       .get();
 
     if (snap.empty) {
       return NextResponse.json(
-        { valid: false, error: 'Table QR code is invalid or inactive.' },
+        { valid: false, error: 'Table QR code is invalid or not found.' },
         { status: 404 }
       );
     }
 
     const table = snap.docs[0].data() as CafeTable;
+    if (!table.isActive) {
+      return NextResponse.json(
+        {
+          valid: false,
+          error: `${table.tableNumber} is currently inactive. Enable it in Admin → Tables or scan another table QR.`,
+        },
+        { status: 403 }
+      );
+    }
     return NextResponse.json({
       valid: true,
       table: {

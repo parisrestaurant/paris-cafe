@@ -53,7 +53,7 @@ export default function CartPage() {
     authError,
     signInWithGoogle,
     retrySync,
-    getToken,
+    authFetch,
   } = useAuth();
   const { showToast } = useToast();
 
@@ -184,9 +184,6 @@ export default function CartPage() {
 
     setPlacing(true);
     try {
-      const token = await getToken();
-      if (!token) throw new Error('Session expired. Please sign in again.');
-
       const payload = {
         orderType,
         tableToken:
@@ -210,12 +207,9 @@ export default function CartPage() {
         })),
       };
 
-      const res = await fetch('/api/orders', {
+      const res = await authFetch('/api/orders', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
 

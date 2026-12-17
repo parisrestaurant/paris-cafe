@@ -55,7 +55,12 @@ export async function verifyRequestAuth(request: NextRequest): Promise<Authentic
   let decoded: DecodedIdToken;
   try {
     decoded = await getAdminAuth().verifyIdToken(idToken);
-  } catch {
+  } catch (err) {
+    console.warn(
+      'verifyIdToken failed:',
+      (err as { code?: string })?.code || '',
+      (err as Error)?.message || err
+    );
     throw new AuthError('Invalid or expired authentication token', 401);
   }
 

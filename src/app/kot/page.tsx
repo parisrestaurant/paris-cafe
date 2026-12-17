@@ -28,7 +28,7 @@ import { BrandMark } from '@/components/BrandMark';
 import { AuthGateCard, KotDashboardSkeleton } from '@/components/PageSkeletons';
 
 export default function KotDashboardPage() {
-  const { firebaseUser, profile, loading, syncingProfile, getToken } = useAuth();
+  const { firebaseUser, profile, loading, syncingProfile, authFetch } = useAuth();
   const { settings } = useCatalog();
   const { showToast } = useToast();
 
@@ -150,13 +150,9 @@ export default function KotDashboardPage() {
 
     const fetchFromApi = async () => {
       try {
-        const token = await getToken();
-        if (!token || !active) return;
-        const res = await fetch('/api/orders?scope=all', {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const res = await authFetch('/api/orders?scope=all');
         if (!res.ok || !active) return;
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         const mapped: KotTicket[] = (data.orders || []).map((o: KotTicket & { id: string }) => ({
           ...o,
           orderId: o.orderId || o.id,
@@ -190,7 +186,7 @@ export default function KotDashboardPage() {
       if (pollInterval) clearInterval(pollInterval);
       unsub();
     };
-  }, [hasAccess, soundEnabled, showToast, getToken]);
+  }, [hasAccess, soundEnabled, showToast, authFetch]);
 
   const updateTicketStatus = async (
     ticket: KotTicket,
@@ -199,15 +195,9 @@ export default function KotDashboardPage() {
   ) => {
     setUpdatingId(ticket.id);
     try {
-      const token = await getToken();
-      if (!token) throw new Error('Authentication required');
-
-      const res = await fetch(`/api/orders/${ticket.orderId}/status`, {
+      const res = await authFetch(`/api/orders/${ticket.orderId}/status`, {
         method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           status: nextStatus,
           reason,
@@ -215,7 +205,7 @@ export default function KotDashboardPage() {
           assignedStaffName: profile?.displayName,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Failed to update ticket');
       showToast(`${ticket.orderNumber} → ${nextStatus}`, 'success');
     } catch (err) {
@@ -228,20 +218,15 @@ export default function KotDashboardPage() {
   const retryPetpoojaPush = async (ticket: KotTicket) => {
     setRetryingOrderId(ticket.orderId);
     try {
-      const token = await getToken();
-      if (!token) throw new Error('Authentication required');
-      const res = await fetch('/api/admin/petpooja', {
+      const res = await authFetch('/api/admin/petpooja', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'retry_order',
           orderId: ticket.orderId,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Petpooja push failed');
       setTickets((prev) =>
         prev.map((t) =>
@@ -305,9 +290,6 @@ export default function KotDashboardPage() {
 
     setCancellingBusy(true);
     try {
-      const token = await getToken();
-      if (!token) throw new Error('Authentication required');
-
       const cancelToppings = cancelToppingKeys
         .map((key) => {
           const [idxStr, optionId] = key.split('::');
@@ -315,12 +297,9 @@ export default function KotDashboardPage() {
         })
         .filter((t) => !cancelItemIndices.includes(t.itemIndex));
 
-      const res = await fetch(`/api/orders/${cancelTarget.orderId}/cancel-parts`, {
+      const res = await authFetch(`/api/orders/${cancelTarget.orderId}/cancel-parts`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           mode: cancelMode,
           reason: cancelReason.trim(),
@@ -329,7 +308,7 @@ export default function KotDashboardPage() {
           acceptRemaining: cancelMode === 'partial' ? acceptRemaining : false,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Cancellation failed');
 
       if (data.order) {
