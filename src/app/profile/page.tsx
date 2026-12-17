@@ -76,10 +76,12 @@ function buildDiceBearUrl(style: string, seed: string, bgHex: string): string {
 
 export default function ProfilePage() {
   const {
+    firebaseUser,
     profile,
     loyalty,
     latestOrder,
     loading,
+    syncingProfile,
     signOut,
     refreshProfile,
     getToken,
@@ -155,7 +157,7 @@ export default function ProfilePage() {
     }
   };
 
-  if (loading || catalogLoading) {
+  if (loading || catalogLoading || (firebaseUser && syncingProfile && !profile)) {
     return <ProfilePageSkeleton />;
   }
 

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getAdminDb } from '@/lib/firebase/admin';
 import { AuthError, handleApiError, requireRole, writeAuditLog } from '@/lib/server/auth';
+import { addNotificationInTx, buildOrderStatusNotificationCopy } from '@/lib/server/notifications';
 import { CafeOrder, KotTicket, OrderStatus } from '@/types';
 
 const UpdateStatusSchema = z.object({
@@ -94,6 +95,19 @@ export async function PATCH(
           ...(nextStatus === 'Cancelled' ? { cancelReason: reason?.trim() } : {}),
         };
         tx.update(kotRef, kotUpdate);
+      }
+
+      if (order.customerId) {
+        const copy = buildOrderStatusNotificationCopy(order.orderNumber, nextStatus, reason?.trim());
+        addNotificationInTx(tx, {
+          userId: order.customerId,
+          type: copy.type,
+          title: copy.title,
+          message: copy.message,
+          orderId: order.id,
+          href: `/orders/${order.id}`,
+          createdAt: now,
+        });
       }
 
       return { ...order, ...orderUpdate };

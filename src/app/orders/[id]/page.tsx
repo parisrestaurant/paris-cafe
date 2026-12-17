@@ -35,7 +35,7 @@ function OrderDetailContent({
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
-  const { profile, loading: authLoading, getToken } = useAuth();
+  const { firebaseUser, profile, loading: authLoading, syncingProfile, getToken } = useAuth();
   const { settings } = useCatalog();
   const [order, setOrder] = useState<CafeOrder | null>(null);
   const [loading, setLoading] = useState(true);
@@ -51,7 +51,7 @@ function OrderDetailContent({
     const safetyTimer = setTimeout(() => {
       controller.abort();
       if (active) setLoading(false);
-    }, 8000);
+    }, 12000);
 
     // Fetch via server API immediately so it works even before Firestore client rules are deployed
     const fetchOrderFromApi = async () => {
@@ -82,15 +82,13 @@ function OrderDetailContent({
       (snap) => {
         if (snap.exists() && active) {
           setOrder(snap.data() as CafeOrder);
+          setLoading(false);
         }
-        if (active) setLoading(false);
       },
       () => {
-        if (active) {
-          setLoading(false);
-          if (!pollInterval) {
-            pollInterval = setInterval(fetchOrderFromApi, 5000);
-          }
+        // Keep loading until fetchOrderFromApi resolves; start fallback poll
+        if (active && !pollInterval) {
+          pollInterval = setInterval(fetchOrderFromApi, 5000);
         }
       }
     );
@@ -104,7 +102,7 @@ function OrderDetailContent({
     };
   }, [id, profile, getToken]);
 
-  if (authLoading || (profile && loading)) {
+  if (authLoading || (firebaseUser && syncingProfile && !profile) || (profile && loading)) {
     return <OrderDetailSkeleton />;
   }
 

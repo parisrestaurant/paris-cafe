@@ -8,6 +8,7 @@ export default function manifest(): MetadataRoute.Manifest {
       'Digital cafe menu, live online ordering, Kitchen Order Tickets, and digital loyalty rewards for Paris Cafe, Madikeri.',
     start_url: '/',
     display: 'standalone',
+    orientation: 'portrait',
     background_color: '#F5DFC2',
     theme_color: '#45030D',
     icons: [

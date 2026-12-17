@@ -12,13 +12,24 @@ import {
 } from 'firebase/auth';
 import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
 import { getClientAuth, getClientDb } from '@/lib/firebase/client';
-import { CafeOrder, LoyaltyAccount, UserProfile } from '@/types';
+import {
+  playOrderReadyChime,
+  requestBrowserNotificationPermission,
+  showOrderBrowserNotification,
+  unlockOrderReadyAudio,
+} from '@/lib/orderAlerts';
+import { useToast } from '@/components/Toast';
+import { AppNotification, CafeOrder, LoyaltyAccount, UserProfile } from '@/types';
 
 interface AuthContextValue {
   firebaseUser: User | null;
   profile: UserProfile | null;
   loyalty: LoyaltyAccount | null;
   latestOrder: CafeOrder | null;
+  notifications: AppNotification[];
+  potentialNotifications: AppNotification[];
+  unreadNotificationCount: number;
+  alertsEnabled: boolean;
   loading: boolean;
   signingIn: boolean;
   syncingProfile: boolean;
@@ -26,6 +37,9 @@ interface AuthContextValue {
   signInWithGoogle: () => Promise<UserProfile | null>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
+  refreshNotifications: () => Promise<void>;
+  markNotificationRead: (id?: string) => Promise<void>;
+  toggleAlerts: () => Promise<void>;
   retrySync: () => Promise<UserProfile | null>;
   getToken: (forceRefresh?: boolean) => Promise<string | null>;
 }
@@ -50,15 +64,107 @@ function mapFirebaseAuthError(err: unknown): string {
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const { showToast } = useToast();
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loyalty, setLoyalty] = useState<LoyaltyAccount | null>(null);
   const [latestOrder, setLatestOrder] = useState<CafeOrder | null>(null);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [potentialNotifications, setPotentialNotifications] = useState<AppNotification[]>([]);
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
+  const [alertsEnabled, setAlertsEnabled] = useState(true);
   const [loading, setLoading] = useState(true);
   const [signingIn, setSigningIn] = useState(false);
   const [syncingProfile, setSyncingProfile] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const syncingRef = useRef(false);
+  const prevOrderStatusesRef = useRef<Map<string, string>>(new Map());
+  const ordersInitializedRef = useRef(false);
+  const readyAlertedIdsRef = useRef<Set<string>>(new Set());
+  const alertsEnabledRef = useRef(true);
+  const showToastRef = useRef(showToast);
+
+  useEffect(() => {
+    alertsEnabledRef.current = alertsEnabled;
+  }, [alertsEnabled]);
+
+  useEffect(() => {
+    showToastRef.current = showToast;
+  }, [showToast]);
+
+  useEffect(() => {
+    const handleUnlock = () => {
+      unlockOrderReadyAudio();
+    };
+    window.addEventListener('pointerdown', handleUnlock, { once: true, passive: true });
+    window.addEventListener('keydown', handleUnlock, { once: true, passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', handleUnlock);
+      window.removeEventListener('keydown', handleUnlock);
+    };
+  }, []);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      try {
+        if (window.localStorage.getItem('paris_cafe_order_alerts') === 'off') {
+          setAlertsEnabled(false);
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
+
+  const processOrderAlerts = useCallback((orders: CafeOrder[]) => {
+    if (!ordersInitializedRef.current) {
+      prevOrderStatusesRef.current.clear();
+      orders.forEach((o) => {
+        prevOrderStatusesRef.current.set(o.id, o.status);
+      });
+      ordersInitializedRef.current = true;
+      return;
+    }
+
+    orders.forEach((o) => {
+      const prev = prevOrderStatusesRef.current.get(o.id);
+      if (o.status === 'Ready' && prev && prev !== 'Ready' && !readyAlertedIdsRef.current.has(o.id)) {
+        readyAlertedIdsRef.current.add(o.id);
+        showToastRef.current(
+          `Order ${o.orderNumber} is Ready! Please collect from the counter.`,
+          'success'
+        );
+        if (alertsEnabledRef.current) {
+          playOrderReadyChime();
+          showOrderBrowserNotification({
+            title: `Order ${o.orderNumber} Is Ready!`,
+            body: 'Freshly prepared and waiting for you at Paris Cafe, Madikeri.',
+            url: `/orders/${o.id}`,
+            tag: `order-ready-${o.id}`,
+          });
+        }
+      }
+      prevOrderStatusesRef.current.set(o.id, o.status);
+    });
+  }, []);
+
+  const fetchUserNotifications = useCallback(async (userObj: User) => {
+    try {
+      const token = await userObj.getIdToken();
+      const res = await fetch('/api/notifications', {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      setNotifications((data.notifications || []) as AppNotification[]);
+      setPotentialNotifications((data.potential || []) as AppNotification[]);
+      setUnreadNotificationCount(Number(data.unreadCount || 0));
+    } catch {
+      // ignore transient notification errors
+    }
+  }, []);
 
   const pickDisplayOrder = useCallback((orders: CafeOrder[]): CafeOrder | null => {
     if (!orders.length) return null;
@@ -142,6 +248,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let unsubUser: (() => void) | null = null;
     let unsubLoyalty: (() => void) | null = null;
     let unsubOrders: (() => void) | null = null;
+    let unsubNotifications: (() => void) | null = null;
     let ordersPoll: ReturnType<typeof setInterval> | null = null;
 
     // Safety net so mobile views never hang forever in initial loading state
@@ -149,23 +256,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (active && !syncingRef.current) {
         setLoading(false);
       }
-    }, 18000);
+    }, 20000);
 
-    // Handle mobile redirect sign-in result if returning from Google
-    const redirectPromise = getRedirectResult(auth)
-      .then(async (result) => {
+    // Wait for Firebase Auth persistence + any Google redirect return before declaring logged out
+    const bootstrapPromise = (async () => {
+      try {
+        if (typeof auth.authStateReady === 'function') {
+          await auth.authStateReady();
+        }
+      } catch {
+        // continue with onAuthStateChanged
+      }
+      try {
+        const result = await getRedirectResult(auth);
         if (result?.user && active) {
           setFirebaseUser(result.user);
           await syncWithServer(result.user);
         }
-      })
-      .catch((err) => {
+      } catch (err) {
         if (err && active) setAuthError(mapFirebaseAuthError(err));
-      });
+      }
+    })();
 
     const unsubAuth = onAuthStateChanged(auth, async (user) => {
-      await redirectPromise.catch(() => {});
+      await bootstrapPromise.catch(() => {});
       if (!active) return;
+
+      const resolvedUser = user || auth.currentUser;
 
       if (unsubUser) {
         unsubUser();
@@ -179,27 +296,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         unsubOrders();
         unsubOrders = null;
       }
+      if (unsubNotifications) {
+        unsubNotifications();
+        unsubNotifications = null;
+      }
       if (ordersPoll) {
         clearInterval(ordersPoll);
         ordersPoll = null;
       }
 
-      setFirebaseUser(user);
-      if (!user) {
+      setFirebaseUser(resolvedUser);
+      if (!resolvedUser) {
         setProfile(null);
         setLoyalty(null);
         setLatestOrder(null);
+        setNotifications([]);
+        setPotentialNotifications([]);
+        setUnreadNotificationCount(0);
+        ordersInitializedRef.current = false;
+        prevOrderStatusesRef.current.clear();
+        readyAlertedIdsRef.current.clear();
         setLoading(false);
         clearTimeout(safetyTimer);
         return;
       }
 
       try {
-        await syncWithServer(user);
+        await syncWithServer(resolvedUser);
         if (!active) return;
 
         unsubUser = onSnapshot(
-          doc(db, 'users', user.uid),
+          doc(db, 'users', resolvedUser.uid),
           (snap) => {
             if (snap.exists() && active) {
               setProfile(snap.data() as UserProfile);
@@ -209,7 +336,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         );
 
         unsubLoyalty = onSnapshot(
-          doc(db, 'loyalty_accounts', user.uid),
+          doc(db, 'loyalty_accounts', resolvedUser.uid),
           (snap) => {
             if (snap.exists() && active) {
               setLoyalty(snap.data() as LoyaltyAccount);
@@ -220,13 +347,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         const fetchLatestOrder = async () => {
           try {
-            const token = await user.getIdToken();
+            const token = await resolvedUser.getIdToken();
             const res = await fetch('/api/orders', {
               headers: { Authorization: `Bearer ${token}` },
             });
             if (res.ok && active) {
               const data = await res.json();
-              setLatestOrder(pickDisplayOrder((data.orders || []) as CafeOrder[]));
+              const orderList = (data.orders || []) as CafeOrder[];
+              setLatestOrder(pickDisplayOrder(orderList));
+              processOrderAlerts(orderList);
             }
           } catch {
             // ignore transient order lookup error
@@ -234,10 +363,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         };
 
         fetchLatestOrder();
+        fetchUserNotifications(resolvedUser);
 
         const ordersQ = query(
           collection(db, 'orders'),
-          where('customerId', '==', user.uid)
+          where('customerId', '==', resolvedUser.uid)
         );
         unsubOrders = onSnapshot(
           ordersQ,
@@ -247,12 +377,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               .map((d) => d.data() as CafeOrder)
               .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
             setLatestOrder(pickDisplayOrder(list));
+            processOrderAlerts(list);
+            fetchUserNotifications(resolvedUser);
           },
           () => {
             if (!ordersPoll && active) {
-              ordersPoll = setInterval(fetchLatestOrder, 8000);
+              ordersPoll = setInterval(() => {
+                fetchLatestOrder();
+                fetchUserNotifications(resolvedUser);
+              }, 8000);
             }
           }
+        );
+
+        const notifsQ = query(
+          collection(db, 'notifications'),
+          where('userId', '==', resolvedUser.uid)
+        );
+        unsubNotifications = onSnapshot(
+          notifsQ,
+          () => {
+            if (active) {
+              fetchUserNotifications(resolvedUser);
+            }
+          },
+          () => {}
         );
       } finally {
         if (active) {
@@ -269,9 +418,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (unsubUser) unsubUser();
       if (unsubLoyalty) unsubLoyalty();
       if (unsubOrders) unsubOrders();
+      if (unsubNotifications) unsubNotifications();
       if (ordersPoll) clearInterval(ordersPoll);
     };
-  }, [syncWithServer, pickDisplayOrder]);
+  }, [syncWithServer, pickDisplayOrder, processOrderAlerts, fetchUserNotifications]);
 
   const signInWithGoogle = useCallback(async () => {
     setAuthError(null);
@@ -308,8 +458,83 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setProfile(null);
     setLoyalty(null);
     setLatestOrder(null);
+    setNotifications([]);
+    setPotentialNotifications([]);
+    setUnreadNotificationCount(0);
+    ordersInitializedRef.current = false;
+    prevOrderStatusesRef.current.clear();
+    readyAlertedIdsRef.current.clear();
     setAuthError(null);
   }, []);
+
+  const refreshNotifications = useCallback(async () => {
+    if (firebaseUser) {
+      await fetchUserNotifications(firebaseUser);
+    }
+  }, [firebaseUser, fetchUserNotifications]);
+
+  const markNotificationRead = useCallback(
+    async (id?: string) => {
+      if (!firebaseUser) return;
+      const uid = firebaseUser.uid;
+      setNotifications((prev) =>
+        prev.map((n) => {
+          if (!id || n.id === id) {
+            return n.readBy?.includes(uid) ? n : { ...n, readBy: [...(n.readBy || []), uid] };
+          }
+          return n;
+        })
+      );
+      setUnreadNotificationCount((prevCount) => {
+        if (!id) return 0;
+        return Math.max(0, prevCount - 1);
+      });
+
+      try {
+        const token = await firebaseUser.getIdToken();
+        await fetch('/api/notifications', {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(id ? { id } : { markAll: true }),
+        });
+      } catch {
+        // ignore network error; optimistic update already applied
+      }
+    },
+    [firebaseUser]
+  );
+
+  const toggleAlerts = useCallback(async () => {
+    if (alertsEnabled) {
+      setAlertsEnabled(false);
+      try {
+        window.localStorage.setItem('paris_cafe_order_alerts', 'off');
+      } catch {
+        // ignore
+      }
+      showToast('Order ready alerts paused', 'info');
+      return;
+    }
+
+    setAlertsEnabled(true);
+    try {
+      window.localStorage.setItem('paris_cafe_order_alerts', 'on');
+    } catch {
+      // ignore
+    }
+    playOrderReadyChime();
+    const perm = await requestBrowserNotificationPermission();
+    if (perm === 'granted') {
+      showToast('Order Ready sound & browser alerts enabled', 'success');
+    } else if (perm === 'denied') {
+      showToast('Browser popups blocked — sound & in-app alerts stay active', 'info');
+    } else {
+      showToast('In-app chime & alerts enabled', 'success');
+    }
+  }, [alertsEnabled, showToast]);
 
   const retrySync = useCallback(async (): Promise<UserProfile | null> => {
     const auth = getClientAuth();
@@ -340,6 +565,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         profile,
         loyalty,
         latestOrder,
+        notifications,
+        potentialNotifications,
+        unreadNotificationCount,
+        alertsEnabled,
         loading,
         signingIn,
         syncingProfile,
@@ -347,6 +576,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         signInWithGoogle,
         signOut,
         refreshProfile,
+        refreshNotifications,
+        markNotificationRead,
+        toggleAlerts,
         retrySync,
         getToken,
       }}

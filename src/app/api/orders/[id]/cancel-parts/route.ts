@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getAdminDb } from '@/lib/firebase/admin';
 import { AuthError, handleApiError, requireRole, writeAuditLog } from '@/lib/server/auth';
+import { addNotificationInTx } from '@/lib/server/notifications';
 import { CafeOrder, KotTicket, OrderLineItem, OrderStatus } from '@/types';
 
 const CancelPartsSchema = z.object({
@@ -206,6 +207,20 @@ export async function POST(
           ...(allCancelled ? { cancelReason: cleanReason } : {}),
         };
         tx.update(kotRef, kotUpdate);
+      }
+
+      if (order.customerId) {
+        addNotificationInTx(tx, {
+          userId: order.customerId,
+          type: allCancelled ? 'order_status' : 'order_item_cancelled',
+          title: allCancelled
+            ? `Order ${order.orderNumber} Cancelled`
+            : `Order ${order.orderNumber} Updated`,
+          message: summaryNote,
+          orderId: order.id,
+          href: `/orders/${order.id}`,
+          createdAt: now,
+        });
       }
 
       return {

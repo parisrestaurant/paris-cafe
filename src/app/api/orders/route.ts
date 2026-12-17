@@ -9,6 +9,7 @@ import {
   writeAuditLog,
 } from '@/lib/server/auth';
 import { DEFAULT_CAFE_SETTINGS } from '@/lib/seed-data';
+import { addNotificationInTx } from '@/lib/server/notifications';
 import {
   CafeOrder,
   CafeSettings,
@@ -333,12 +334,24 @@ export async function POST(request: NextRequest) {
       tx.set(notifRef, {
         id: notifRef.id,
         targetRole: 'kitchen_staff',
+        type: 'order_status',
         title: `New KOT ${orderNumber}`,
         message: `${ctx.user.displayName} placed a ${
           payload.orderType === 'dine_in' ? 'Dine-In' : 'Takeaway'
         } order (${lineItems.reduce((s, x) => s + x.quantity, 0)} items)`,
         orderId: orderRef.id,
+        href: '/kot',
         readBy: [],
+        createdAt: now,
+      });
+
+      addNotificationInTx(tx, {
+        userId: ctx.uid,
+        type: 'order_status',
+        title: `Order ${orderNumber} Sent to Kitchen`,
+        message: 'Your order is in the kitchen queue. We will alert you when it is ready.',
+        orderId: orderRef.id,
+        href: `/orders/${orderRef.id}`,
         createdAt: now,
       });
 

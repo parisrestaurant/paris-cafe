@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
@@ -19,124 +19,210 @@ import { MenuItem } from '@/types';
 import { MenuItemCard } from '@/components/MenuItemCard';
 import { CustomizationModal } from '@/components/CustomizationModal';
 import { HomePageSkeleton } from '@/components/PageSkeletons';
+import { formatINR } from '@/lib/utils';
+
+function isCafeOpenNow(openTime: string, closeTime: string, orderingEnabled: boolean): boolean {
+  if (!orderingEnabled) return false;
+  try {
+    const nowStr = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Kolkata',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(new Date());
+    const toMins = (hhmm: string) => {
+      const [h, m] = hhmm.split(':').map((n) => parseInt(n, 10));
+      return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0);
+    };
+    const nowM = toMins(nowStr);
+    const openM = toMins(openTime || '08:30');
+    const closeM = toMins(closeTime || '22:30');
+    return nowM >= openM && nowM <= closeM;
+  } catch {
+    return orderingEnabled;
+  }
+}
 
 export default function HomePage() {
   const { profile, loyalty } = useAuth();
   const { settings, items, loading: catalogLoading } = useCatalog();
   const [customizeItem, setCustomizeItem] = useState<MenuItem | null>(null);
+  const [heroSlide, setHeroSlide] = useState(0);
+
+  const specials = useMemo(
+    () => items.filter((i) => i.isSpecial && i.isAvailable).slice(0, 4),
+    [items]
+  );
+  const featured = useMemo(() => items.filter((i) => i.isFeatured).slice(0, 6), [items]);
+  const activeOffers = useMemo(
+    () => (settings.offers || []).filter((o) => o.isActive),
+    [settings.offers]
+  );
 
   if (catalogLoading) {
     return <HomePageSkeleton cardCount={Math.min(6, Math.max(4, items.length))} />;
   }
 
-  const specials = items.filter((i) => i.isSpecial && i.isAvailable).slice(0, 3);
-  const featured = items.filter((i) => i.isFeatured).slice(0, 6);
-  const activeOffers = (settings.offers || []).filter((o) => o.isActive);
   const stampThreshold = settings.defaultRewardThreshold || 10;
   const currentStamps = loyalty?.currentCycleStamps ?? 0;
   const stampPct = Math.min(100, Math.round((currentStamps / stampThreshold) * 100));
+  const stampsRemaining = Math.max(0, stampThreshold - currentStamps);
+  const isOpen = isCafeOpenNow(settings.openTime, settings.closeTime, settings.orderingEnabled);
+  const spotlightSpecial = specials[0] || featured[0] || items[0] || null;
+  const firstName = profile?.displayName ? profile.displayName.split(' ')[0].toUpperCase() : '';
+
+  const heroSlides = [
+    {
+      eyebrow: firstName ? `WELCOME, ${firstName}` : 'PARIS CAFÉ · MADIKERI',
+      title: settings.heroTitle,
+      subtitle: settings.heroSubtitle,
+      ctaLabel: 'Order Now',
+      ctaHref: '/menu',
+      imageUrl: settings.heroImageUrl || '/images/paris-cafe-interior.png',
+    },
+    {
+      eyebrow: 'LOYALTY CLUB',
+      title: profile
+        ? `${currentStamps} of ${stampThreshold} Stamps`
+        : `Collect ${stampThreshold} Stamps`,
+      subtitle: `Unlock ${settings.defaultRewardItem} on your verified Madikeri cafe visits.`,
+      ctaLabel: 'Open Card',
+      ctaHref: '/loyalty',
+      imageUrl: settings.heroImageUrl || '/images/paris-cafe-interior.png',
+    },
+    ...(spotlightSpecial
+      ? [
+          {
+            eyebrow: "CHEF'S SPOTLIGHT",
+            title: spotlightSpecial.name,
+            subtitle: spotlightSpecial.description,
+            ctaLabel: `Order · ${formatINR(spotlightSpecial.price)}`,
+            ctaHref: '/menu?category=specials',
+            imageUrl: spotlightSpecial.imageUrl || '/images/coorg-cappuccino.jpg',
+          },
+        ]
+      : []),
+  ];
+
+  const activeSlide = heroSlides[heroSlide % heroSlides.length] || heroSlides[0];
 
   return (
-    <div className="space-y-10 md:space-y-16 pb-16">
-      {/* Mobile Native App-Style Hero (hidden on md+) */}
-      <section className="md:hidden px-4 pt-4 space-y-3.5">
+    <div className="animate-app-enter space-y-6 md:space-y-14 pb-32 md:pb-24">
+      {/* Mobile Native App-Style Screen (Reference Screen 1) */}
+      <section className="md:hidden px-3.5 pt-3 space-y-3.5">
+        {/* Cafe Info Strip */}
         <div className="flex items-center justify-between gap-2 text-[11px] text-[#6A4B42]">
-          <span className="inline-flex items-center gap-1 font-medium text-[#8C5214] truncate">
+          <span className="inline-flex items-center gap-1 font-medium text-[#2B0E12] truncate">
             <MapPin className="w-3.5 h-3.5 text-[#45030D] shrink-0" />
             <span className="truncate">{settings.address}</span>
           </span>
-          <span className="inline-flex items-center gap-1 whitespace-nowrap shrink-0">
-            <Clock className="w-3 h-3 text-[#45030D]" />
-            {settings.openTime} – {settings.closeTime}
-          </span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="inline-flex items-center gap-1 whitespace-nowrap">
+              <Clock className="w-3 h-3 text-[#45030D]" />
+              {settings.openTime} – {settings.closeTime}
+            </span>
+            <span
+              className={`rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider ${
+                isOpen
+                  ? 'bg-emerald-100 text-emerald-800'
+                  : 'bg-red-100 text-red-800'
+              }`}
+            >
+              {isOpen ? 'Open' : 'Closed'}
+            </span>
+          </div>
         </div>
 
-        {/* Signature Maroon App Card */}
-        <div className="rounded-3xl bg-[#45030D] p-5 text-[#FCF5EB] shadow-[0_18px_40px_-18px_rgba(69,3,13,0.55)] space-y-4">
-          <div className="flex items-start justify-between gap-3">
-            <div className="space-y-1 min-w-0">
-              <p className="text-[11px] uppercase tracking-[0.14em] text-[#E2AA58] font-semibold">
-                {profile ? `Welcome, ${profile.displayName.split(' ')[0]}` : 'Paris Café, Madikeri'}
-              </p>
-              <h1 className="font-display text-[1.75rem] font-semibold leading-[1.1] text-[#FCF5EB]">
-                {settings.heroTitle}
-              </h1>
-            </div>
-            <BrandMark variant="mark-dark" className="w-11 h-11 shrink-0" />
+        {/* Photographic Editorial Hero Card */}
+        <div className="relative overflow-hidden rounded-3xl bg-[#2B0E12] min-h-[224px] flex flex-col justify-between p-5 text-[#FCF5EB] shadow-[0_18px_40px_-18px_rgba(43,14,18,0.6)]">
+          <img
+            src={activeSlide.imageUrl}
+            alt={activeSlide.title}
+            className="absolute inset-0 h-full w-full object-cover object-center opacity-75 transition-opacity duration-300"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#2B0E12]/95 via-[#45030D]/80 to-[#2B0E12]/25" />
+
+          <div className="relative z-10 max-w-[78%] space-y-2">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#E2AA58]">
+              {activeSlide.eyebrow}
+            </p>
+            <h1 className="font-display text-[1.75rem] font-semibold leading-[1.08] text-[#FCF5EB]">
+              {activeSlide.title}
+            </h1>
+            <p className="text-xs text-[#F9E4C6]/88 leading-relaxed line-clamp-2">
+              {activeSlide.subtitle}
+            </p>
           </div>
 
-          <p className="text-xs text-[#F9E4C6]/85 leading-relaxed line-clamp-2">
-            {settings.heroSubtitle}
-          </p>
+          <div className="relative z-10 flex items-end justify-between gap-3 pt-4">
+            <Link
+              href={activeSlide.ctaHref}
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-[#FCF5EB] px-4 py-2 text-xs font-semibold text-[#2B0E12] shadow-md tap-press"
+            >
+              {activeSlide.ctaLabel}
+              <ArrowRight className="w-3.5 h-3.5 text-[#45030D]" />
+            </Link>
 
-          {/* Compact Loyalty Progress Bar inside App Card */}
-          <Link
-            href="/loyalty"
-            className="block rounded-2xl bg-white/10 px-3.5 py-2.5 hover:bg-white/15 transition-colors"
-          >
-            <div className="flex items-center justify-between text-[11px] mb-1.5">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-[#F9E4C6]">
-                <Award className="w-3.5 h-3.5 text-[#E2AA58]" />
-                {profile ? 'Your Loyalty Card' : 'Collect Stamps · Free Treat'}
-              </span>
-              <span className="font-mono font-bold text-[#E2AA58]">
-                {profile ? `${currentStamps}/${stampThreshold}` : 'Open →'}
-              </span>
+            <div className="flex items-center gap-1.5" role="tablist" aria-label="Hero highlights">
+              {heroSlides.map((s, idx) => (
+                <button
+                  key={s.eyebrow}
+                  type="button"
+                  role="tab"
+                  aria-selected={heroSlide % heroSlides.length === idx}
+                  aria-label={`Slide ${idx + 1}`}
+                  onClick={() => setHeroSlide(idx)}
+                  className={`h-1.5 rounded-full transition-all ${
+                    heroSlide % heroSlides.length === idx
+                      ? 'w-5 bg-[#FCF5EB]'
+                      : 'w-1.5 bg-[#FCF5EB]/45'
+                  }`}
+                />
+              ))}
             </div>
-            <div className="h-1.5 w-full rounded-full bg-black/25 overflow-hidden">
-              <div
-                className="h-full rounded-full bg-[#E2AA58] transition-all"
-                style={{ width: `${profile ? Math.max(6, stampPct) : 30}%` }}
-              />
-            </div>
-          </Link>
-
-          <Link
-            href="/menu"
-            className="w-full inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[#FCF5EB] py-3 text-sm font-semibold text-[#45030D] shadow-xs active:scale-[0.99] transition-transform"
-          >
-            <UtensilsCrossed className="w-4 h-4" />
-            Order Now
-            <ArrowRight className="w-4 h-4" />
-          </Link>
+          </div>
         </div>
 
-        {/* Fast App Action Dock: Food Order / Review / Instagram */}
-        <div className="grid grid-cols-3 gap-2.5">
+        {/* 4-Tile Quick Actions Dock (Reference Screen 1) */}
+        <div className="grid grid-cols-4 gap-2">
           <Link
             href="/menu"
-            className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-[#8C5214]/20 bg-[#FCF5EB] py-3 px-2 text-center shadow-2xs active:scale-[0.98]"
+            className="flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-2xl border border-[#8C5214]/18 bg-[#FCF5EB] py-2.5 px-1.5 text-center shadow-2xs tap-press"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#45030D]/10 text-[#45030D]">
-              <UtensilsCrossed className="w-4 h-4" />
-            </span>
-            <span className="text-xs font-semibold text-[#2B0E12] whitespace-nowrap">
+            <UtensilsCrossed className="w-[18px] h-[18px] text-[#45030D]" />
+            <span className="text-[11px] font-semibold text-[#2B0E12] whitespace-nowrap">
               Food Order
+            </span>
+          </Link>
+
+          <Link
+            href="/loyalty"
+            className="flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-2xl border border-[#8C5214]/18 bg-[#FCF5EB] py-2.5 px-1.5 text-center shadow-2xs tap-press"
+          >
+            <Award className="w-[18px] h-[18px] text-[#8C5214]" />
+            <span className="text-[11px] font-semibold text-[#2B0E12] whitespace-nowrap">
+              Loyalty
             </span>
           </Link>
 
           {settings.reviewModuleEnabled ? (
             <Link
               href="/review"
-              className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-[#8C5214]/20 bg-[#FCF5EB] py-3 px-2 text-center shadow-2xs active:scale-[0.98]"
+              className="flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-2xl border border-[#8C5214]/18 bg-[#FCF5EB] py-2.5 px-1.5 text-center shadow-2xs tap-press"
             >
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#B16A10]/15 text-[#B16A10]">
-                <Star className="w-4 h-4" />
-              </span>
-              <span className="text-xs font-semibold text-[#2B0E12] whitespace-nowrap">
+              <Star className="w-[18px] h-[18px] text-[#B16A10]" />
+              <span className="text-[11px] font-semibold text-[#2B0E12] whitespace-nowrap">
                 Review
               </span>
             </Link>
           ) : (
             <Link
-              href="/loyalty"
-              className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-[#8C5214]/20 bg-[#FCF5EB] py-3 px-2 text-center shadow-2xs active:scale-[0.98]"
+              href="/orders"
+              className="flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-2xl border border-[#8C5214]/18 bg-[#FCF5EB] py-2.5 px-1.5 text-center shadow-2xs tap-press"
             >
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#B16A10]/15 text-[#B16A10]">
-                <Award className="w-4 h-4" />
-              </span>
-              <span className="text-xs font-semibold text-[#2B0E12] whitespace-nowrap">
-                Loyalty
+              <Clock className="w-[18px] h-[18px] text-[#45030D]" />
+              <span className="text-[11px] font-semibold text-[#2B0E12] whitespace-nowrap">
+                Orders
               </span>
             </Link>
           )}
@@ -145,23 +231,84 @@ export default function HomePage() {
             href={settings.instagramUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-[#8C5214]/20 bg-[#FCF5EB] py-3 px-2 text-center shadow-2xs active:scale-[0.98]"
+            className="flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-2xl border border-[#8C5214]/18 bg-[#FCF5EB] py-2.5 px-1.5 text-center shadow-2xs tap-press"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#8C5214]/15 text-[#8C5214]">
-              <InstagramIcon className="w-4 h-4" />
-            </span>
-            <span className="text-xs font-semibold text-[#2B0E12] whitespace-nowrap">
+            <InstagramIcon className="w-[18px] h-[18px] text-[#8C5214]" />
+            <span className="text-[11px] font-semibold text-[#2B0E12] whitespace-nowrap">
               Instagram
             </span>
           </a>
         </div>
+
+        {/* Loyalty Card Progress Bar (Reference Home Loyalty Strip) */}
+        {settings.loyaltyEnabled && (
+          <Link
+            href="/loyalty"
+            className="block rounded-2xl border border-[#8C5214]/20 bg-[#FCF5EB] p-3.5 shadow-2xs hover:border-[#45030D]/40 transition-colors tap-press space-y-2.5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#45030D] text-[#FCF5EB] shrink-0">
+                  <Award className="w-4 h-4 text-[#E2AA58]" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-[#2B0E12] truncate">
+                    {profile ? 'Your Loyalty Card' : 'Paris Café Loyalty Card'}
+                  </p>
+                  <p className="text-[11px] text-[#6A4B42] truncate">
+                    {profile
+                      ? stampsRemaining === 0
+                        ? `Reward ready: ${settings.defaultRewardItem}`
+                        : `${stampsRemaining} more stamp${stampsRemaining === 1 ? '' : 's'} for ${settings.defaultRewardItem}`
+                      : `Collect ${stampThreshold} stamps · Unlock ${settings.defaultRewardItem}`}
+                  </p>
+                </div>
+              </div>
+              <span className="rounded-full bg-[#F5DFC2] border border-[#8C5214]/20 px-2.5 py-1 font-mono text-[11px] font-bold text-[#45030D] shrink-0">
+                {currentStamps}/{stampThreshold}
+              </span>
+            </div>
+
+            <div className="h-2 w-full rounded-full bg-[#EAD0AE] overflow-hidden">
+              <div
+                className="h-full rounded-full bg-[#45030D] transition-all duration-500"
+                style={{ width: `${profile ? Math.max(8, stampPct) : 20}%` }}
+              />
+            </div>
+          </Link>
+        )}
+
+        {/* Today's Special Featured Dark Banner (Reference Screen 1 bottom card) */}
+        {spotlightSpecial && (
+          <Link
+            href="/menu?category=specials"
+            className="flex items-center justify-between gap-3 rounded-3xl bg-[#45030D] p-4 text-[#FCF5EB] shadow-md tap-press"
+          >
+            <div className="min-w-0 flex-1 space-y-1">
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#B16A10]/30 px-2.5 py-0.5 text-[10px] font-semibold text-[#F9E4C6]">
+                <Sparkles className="w-3 h-3 text-[#E2AA58]" />
+                {spotlightSpecial.isSpecial ? "Today's Special" : 'Popular Pick'}
+              </span>
+              <h2 className="font-display text-xl font-semibold leading-tight text-[#FCF5EB] line-clamp-2">
+                {spotlightSpecial.name}
+              </h2>
+              <p className="text-xs font-medium text-[#E2AA58]">
+                at {formatINR(spotlightSpecial.price)} · Tap to explore →
+              </p>
+            </div>
+            <img
+              src={spotlightSpecial.imageUrl || '/images/coorg-cappuccino.jpg'}
+              alt={spotlightSpecial.name}
+              className="h-20 w-20 rounded-full object-cover ring-2 ring-[#E2AA58]/50 shrink-0 bg-[#EAD0AE]"
+            />
+          </Link>
+        )}
       </section>
 
       {/* Desktop / Tablet Editorial Arch-Inspired Hero */}
       <section className="hidden md:block relative overflow-hidden border-b border-[#8C5214]/15 bg-[#EAD0AE]/60">
         <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-14">
           <div className="grid items-center gap-6 lg:gap-10 lg:grid-cols-12">
-            {/* Visual Interior Frame */}
             <div className="lg:col-span-6 lg:order-2">
               <div className="relative mx-auto max-w-xl lg:max-w-none">
                 <div className="rounded-t-[4.5rem] rounded-b-2xl overflow-hidden border border-[#8C5214]/25 bg-[#FCF5EB] p-2.5 shadow-[0_24px_60px_-24px_rgba(41,45,41,0.28)]">
@@ -174,30 +321,46 @@ export default function HomePage() {
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-4 rounded-2xl border border-[#8C5214]/20 bg-[#FCF5EB]/95 px-5 py-3.5 shadow-lg backdrop-blur-md -mt-10 mx-6 relative z-10">
-                  <div>
-                    <p className="text-[11px] uppercase tracking-[0.14em] text-[#8C5214] font-semibold">
-                      Collect Stamps · Unlock Treats
-                    </p>
-                    <p className="text-sm font-medium text-[#2B0E12]">
-                      {settings.defaultRewardThreshold} Visits = {settings.defaultRewardItem}
-                    </p>
+                <div className="rounded-2xl border border-[#8C5214]/20 bg-[#FCF5EB]/95 px-5 py-3.5 shadow-lg backdrop-blur-md -mt-10 mx-6 relative z-10 space-y-2.5">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="min-w-0">
+                      <p className="text-[11px] uppercase tracking-[0.14em] text-[#8C5214] font-semibold">
+                        {profile ? `Your Loyalty Card · ${currentStamps}/${stampThreshold} Stamps` : 'Collect Stamps · Unlock Treats'}
+                      </p>
+                      <p className="text-sm font-medium text-[#2B0E12] truncate">
+                        {settings.defaultRewardThreshold} Visits = {settings.defaultRewardItem}
+                      </p>
+                    </div>
+                    <Link
+                      href="/loyalty"
+                      className="rounded-full bg-[#B16A10]/20 px-3.5 py-1.5 text-xs font-semibold text-[#45030D] hover:bg-[#45030D] hover:text-[#FCF5EB] transition-colors shrink-0 whitespace-nowrap"
+                    >
+                      Open Card
+                    </Link>
                   </div>
-                  <Link
-                    href="/loyalty"
-                    className="rounded-full bg-[#B16A10]/20 px-3.5 py-1.5 text-xs font-semibold text-[#45030D] hover:bg-[#45030D] hover:text-[#FCF5EB] transition-colors shrink-0 whitespace-nowrap"
-                  >
-                    Open Card
-                  </Link>
+                  {settings.loyaltyEnabled && (
+                    <div className="h-1.5 w-full rounded-full bg-[#EAD0AE] overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-[#45030D] transition-all duration-500"
+                        style={{ width: `${profile ? Math.max(8, stampPct) : 20}%` }}
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
 
-            {/* Hero Copy + Instant 3-Module Quick Strip */}
             <div className="lg:col-span-6 lg:order-1 space-y-5">
-              <div className="inline-flex items-center gap-1.5 rounded-full border border-[#8C5214]/25 bg-[#FCF5EB] px-3 py-1 text-[11px] font-medium uppercase tracking-[0.12em] text-[#8C5214] max-w-full">
+              <div className="inline-flex items-center gap-2 rounded-full border border-[#8C5214]/25 bg-[#FCF5EB] px-3 py-1 text-[11px] font-medium uppercase tracking-[0.12em] text-[#8C5214] max-w-full">
                 <MapPin className="w-3.5 h-3.5 text-[#45030D] shrink-0" />
                 <span className="truncate">{settings.address}</span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[9px] font-bold ${
+                    isOpen ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
+                  }`}
+                >
+                  {isOpen ? 'Open' : 'Closed'}
+                </span>
               </div>
 
               <h1 className="font-display text-5xl lg:text-[3.35rem] font-semibold leading-[1.08] tracking-tight text-[#2B0E12]">
@@ -208,7 +371,6 @@ export default function HomePage() {
                 {settings.heroSubtitle}
               </p>
 
-              {/* Fast Access Main Modules: Food Order / Review / Instagram */}
               <div className="grid grid-cols-3 gap-3 pt-1">
                 <Link
                   href="/menu"
@@ -219,9 +381,7 @@ export default function HomePage() {
                     <span className="block text-sm font-semibold whitespace-nowrap">
                       Order Food
                     </span>
-                    <span className="block text-[11px] text-[#FCF5EB]/75">
-                      Live Menu
-                    </span>
+                    <span className="block text-[11px] text-[#FCF5EB]/75">Live Menu</span>
                   </div>
                 </Link>
 
@@ -235,9 +395,7 @@ export default function HomePage() {
                       <span className="block text-sm font-semibold whitespace-nowrap">
                         Review
                       </span>
-                      <span className="block text-[11px] text-[#6A4B42]">
-                        Rate Visit
-                      </span>
+                      <span className="block text-[11px] text-[#6A4B42]">Rate Visit</span>
                     </div>
                   </Link>
                 ) : (
@@ -250,9 +408,7 @@ export default function HomePage() {
                       <span className="block text-sm font-semibold whitespace-nowrap">
                         Loyalty
                       </span>
-                      <span className="block text-[11px] text-[#6A4B42]">
-                        Stamp Card
-                      </span>
+                      <span className="block text-[11px] text-[#6A4B42]">Stamp Card</span>
                     </div>
                   </Link>
                 )}
@@ -306,8 +462,8 @@ export default function HomePage() {
 
       {/* Current Offers */}
       {activeOffers.length > 0 && (
-        <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex items-stretch overflow-x-auto no-scrollbar snap-x snap-mandatory gap-3 -mx-4 px-4 md:mx-0 md:px-0 md:grid md:grid-cols-2 md:gap-4">
+        <section className="mx-auto max-w-7xl px-3.5 sm:px-6 lg:px-8">
+          <div className="flex items-stretch overflow-x-auto no-scrollbar snap-x snap-mandatory gap-3 -mx-3.5 px-3.5 md:mx-0 md:px-0 md:grid md:grid-cols-2 md:gap-4">
             {activeOffers.map((offer) => (
               <div
                 key={offer.id}
@@ -340,7 +496,7 @@ export default function HomePage() {
 
       {/* Today's Specials */}
       {specials.length > 0 && (
-        <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-3.5 sm:space-y-6">
+        <section className="mx-auto max-w-7xl px-3.5 sm:px-6 lg:px-8 space-y-3.5 sm:space-y-6">
           <div className="flex flex-row items-center sm:items-end justify-between gap-2 sm:gap-3 border-b border-[#8C5214]/15 pb-3 sm:pb-4">
             <div>
               <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.16em] text-[#8C5214]">
@@ -360,11 +516,11 @@ export default function HomePage() {
             </Link>
           </div>
 
-          <div className="flex items-stretch overflow-x-auto no-scrollbar snap-x snap-mandatory gap-3 -mx-4 px-4 md:mx-0 md:px-0 md:grid md:grid-cols-2 md:gap-5 lg:grid-cols-3">
+          <div className="flex items-stretch overflow-x-auto no-scrollbar snap-x snap-mandatory gap-3 -mx-3.5 px-3.5 md:mx-0 md:px-0 md:grid md:grid-cols-2 md:gap-5 lg:grid-cols-3">
             {specials.map((item) => (
               <div
                 key={item.id}
-                className="flex w-[48vw] min-w-[170px] max-w-[215px] shrink-0 snap-start md:w-auto md:min-w-0 md:max-w-none"
+                className="flex w-[48vw] min-w-[172px] max-w-[215px] shrink-0 snap-start md:w-auto md:min-w-0 md:max-w-none"
               >
                 <MenuItemCard
                   item={item}
@@ -379,7 +535,7 @@ export default function HomePage() {
 
       {/* Featured Dishes */}
       {featured.length > 0 && (
-        <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-3.5 sm:space-y-6">
+        <section className="mx-auto max-w-7xl px-3.5 sm:px-6 lg:px-8 space-y-3.5 sm:space-y-6">
           <div className="flex flex-row items-center sm:items-end justify-between gap-2 sm:gap-3 border-b border-[#8C5214]/15 pb-3 sm:pb-4">
             <div>
               <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.16em] text-[#8C5214]">
@@ -413,7 +569,7 @@ export default function HomePage() {
       )}
 
       {/* Visit & Google Review Strip */}
-      <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <section className="mx-auto max-w-7xl px-3.5 sm:px-6 lg:px-8">
         <div className="grid gap-3.5 sm:gap-6 lg:grid-cols-2">
           <div className="rounded-2xl sm:rounded-3xl border border-[#8C5214]/20 bg-[#FCF5EB] p-4 sm:p-9 space-y-2.5 sm:space-y-4">
             <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.16em] text-[#8C5214]">
@@ -430,7 +586,7 @@ export default function HomePage() {
                 href={settings.googleMapsUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap rounded-full bg-[#45030D] px-4 py-2 sm:px-5 sm:py-2.5 text-xs font-semibold text-[#FCF5EB] hover:bg-[#320209]"
+                className="inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap rounded-full bg-[#45030D] px-4 py-2 sm:px-5 sm:py-2.5 text-xs font-semibold text-[#FCF5EB] hover:bg-[#320209] tap-press"
               >
                 <MapPin className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
                 Directions
@@ -439,7 +595,7 @@ export default function HomePage() {
                 href={settings.instagramUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap rounded-full border border-[#8C5214]/30 px-4 py-2 sm:py-2.5 text-xs font-semibold text-[#2B0E12] hover:border-[#45030D]"
+                className="inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap rounded-full border border-[#8C5214]/30 px-4 py-2 sm:py-2.5 text-xs font-semibold text-[#2B0E12] hover:border-[#45030D] tap-press"
               >
                 <InstagramIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#8C5214] shrink-0" />
                 @{settings.instagramHandle}
@@ -467,7 +623,7 @@ export default function HomePage() {
               <div>
                 <Link
                   href="/review"
-                  className="inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap rounded-full bg-[#FCF5EB] px-4 py-2 sm:px-5 sm:py-2.5 text-xs font-semibold text-[#2B0E12] hover:bg-[#F5DFC2]"
+                  className="inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap rounded-full bg-[#FCF5EB] px-4 py-2 sm:px-5 sm:py-2.5 text-xs font-semibold text-[#2B0E12] hover:bg-[#F5DFC2] tap-press"
                 >
                   Leave Review
                   <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />

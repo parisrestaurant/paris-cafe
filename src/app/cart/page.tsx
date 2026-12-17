@@ -259,21 +259,22 @@ export default function CartPage() {
 
   return (
     <div className="mx-auto w-full max-w-6xl overflow-x-clip px-4 py-4 sm:py-8 sm:px-6 lg:px-8 pb-40 md:pb-24">
-      <div className="mb-4 sm:mb-6 flex items-end justify-between gap-3">
-        <div className="min-w-0">
+      <div className="mb-4 sm:mb-6 flex items-center justify-between gap-3">
+        <div className="min-w-0 flex items-center gap-2.5">
           <Link
             href="/menu"
-            className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-[#45030D] hover:underline mb-1 sm:mb-2"
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-[#8C5214]/20 bg-[#FCF5EB] text-[#2B0E12] hover:border-[#45030D] shrink-0 tap-press"
+            aria-label="Back to Menu"
           >
-            <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
-            Back to Menu
+            <ArrowLeft className="w-4 h-4" />
           </Link>
-          <h1 className="font-display text-2xl sm:text-4xl font-semibold text-[#2B0E12] leading-tight">
+          <h1 className="font-display text-2xl sm:text-4xl font-semibold text-[#2B0E12] leading-tight truncate">
             Review &amp; Checkout
           </h1>
         </div>
         <span className="shrink-0 rounded-full border border-[#8C5214]/20 bg-[#FCF5EB] px-3 py-1 text-[11px] font-semibold text-[#45030D]">
-          {items.reduce((s, ci) => s + ci.quantity, 0)} items
+          {items.reduce((s, ci) => s + ci.quantity, 0)}{' '}
+          {items.reduce((s, ci) => s + ci.quantity, 0) === 1 ? 'Item' : 'Items'}
         </span>
       </div>
 
@@ -391,25 +392,35 @@ export default function CartPage() {
               <button
                 type="button"
                 onClick={() => setOrderType('dine_in')}
-                className={`rounded-xl sm:rounded-2xl border p-2.5 sm:p-3.5 text-left transition-colors ${
+                className={`relative rounded-xl sm:rounded-2xl border p-3 sm:p-3.5 text-center transition-colors tap-press ${
                   orderType === 'dine_in'
                     ? 'border-[#45030D] bg-[#45030D]/10'
                     : 'border-[#8C5214]/20 bg-[#F5DFC2]/40'
                 }`}
               >
-                <span className="text-xs sm:text-sm font-semibold text-[#2B0E12] block">Dine-In</span>
+                {orderType === 'dine_in' && (
+                  <CheckCircle2 className="w-4 h-4 text-[#45030D] absolute top-2 right-2" />
+                )}
+                <span className="text-xs sm:text-sm font-semibold text-[#2B0E12] block">
+                  Dine-In
+                </span>
                 <span className="text-[11px] sm:text-xs text-[#6A4B42]">Served at table</span>
               </button>
               <button
                 type="button"
                 onClick={() => setOrderType('takeaway')}
-                className={`rounded-xl sm:rounded-2xl border p-2.5 sm:p-3.5 text-left transition-colors ${
+                className={`relative rounded-xl sm:rounded-2xl border p-3 sm:p-3.5 text-center transition-colors tap-press ${
                   orderType === 'takeaway'
                     ? 'border-[#45030D] bg-[#45030D]/10'
                     : 'border-[#8C5214]/20 bg-[#F5DFC2]/40'
                 }`}
               >
-                <span className="text-xs sm:text-sm font-semibold text-[#2B0E12] block">Takeaway</span>
+                {orderType === 'takeaway' && (
+                  <CheckCircle2 className="w-4 h-4 text-[#45030D] absolute top-2 right-2" />
+                )}
+                <span className="text-xs sm:text-sm font-semibold text-[#2B0E12] block">
+                  Takeaway
+                </span>
                 <span className="text-[11px] sm:text-xs text-[#6A4B42]">Packed for pickup</span>
               </button>
             </div>
@@ -682,13 +693,13 @@ export default function CartPage() {
       </div>
 
       {/* Sticky Mobile Checkout Bar */}
-      <div className="fixed bottom-[60px] inset-x-0 z-30 md:hidden border-t border-[#8C5214]/15 bg-[#FCF5EB]/95 backdrop-blur-md px-4 py-2.5 shadow-[0_-8px_20px_rgba(43,14,18,0.08)]">
+      <div className="fixed bottom-[64px] inset-x-0 z-30 md:hidden border-t border-[#8C5214]/20 bg-[#FCF5EB]/98 backdrop-blur-md px-4 py-3 shadow-[0_-10px_24px_rgba(43,14,18,0.12)]">
         <div className="mx-auto max-w-xl flex items-center justify-between gap-3">
           <div className="min-w-0">
             <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#8C5214]">
               Total Payable
             </span>
-            <span className="font-display text-xl font-bold text-[#2B0E12]">
+            <span className="font-display text-2xl font-bold text-[#2B0E12] leading-none">
               {formatINR(charges.total)}
             </span>
           </div>
@@ -703,7 +714,7 @@ export default function CartPage() {
               unavailableItems.length > 0
             }
             onClick={handlePlaceOrder}
-            className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-[#45030D] px-5 py-2.5 text-xs font-semibold text-[#FCF5EB] hover:bg-[#320209] disabled:opacity-50 transition-colors shrink-0"
+            className="inline-flex min-h-[46px] items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[#45030D] px-6 py-2.5 text-xs font-semibold text-[#FCF5EB] hover:bg-[#320209] disabled:opacity-50 transition-colors shrink-0 shadow-sm tap-press"
           >
             {placing && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
             {placing
@@ -715,6 +726,9 @@ export default function CartPage() {
               : !profile.phoneNumber
               ? 'Add Phone Above'
               : 'Place Order'}
+            {!placing && profile && profile.phoneNumber && !dineInNeedsTableScan && (
+              <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+            )}
           </button>
         </div>
       </div>

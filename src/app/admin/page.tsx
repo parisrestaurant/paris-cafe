@@ -37,13 +37,13 @@ type AdminTab =
   | 'about';
 
 export default function AdminDashboardPage() {
-  const { profile, loading } = useAuth();
+  const { firebaseUser, profile, loading, syncingProfile } = useAuth();
   const { settings, loading: catalogLoading } = useCatalog();
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
 
   const isAdmin = profile && ['super_admin', 'admin'].includes(profile.role);
 
-  if (loading || catalogLoading) {
+  if (loading || catalogLoading || (firebaseUser && syncingProfile && !profile)) {
     return <AdminDashboardSkeleton />;
   }
 

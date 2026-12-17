@@ -9,6 +9,7 @@ import {
   writeAuditLog,
 } from '@/lib/server/auth';
 import { DEFAULT_CAFE_SETTINGS } from '@/lib/seed-data';
+import { addNotificationInTx } from '@/lib/server/notifications';
 import {
   CafeSettings,
   LoyaltyAccount,
@@ -263,6 +264,28 @@ export async function POST(request: NextRequest) {
       };
 
       tx.set(loyaltyRef, updatedAccount);
+
+      if (delta > 0) {
+        addNotificationInTx(tx, {
+          userId: targetUserId!,
+          type: 'loyalty_stamp',
+          title: `+${delta} Stamp${delta > 1 ? 's' : ''} Added!`,
+          message: `You now have ${newCycleStamps}/${threshold} stamps toward ${targetReward.title}.`,
+          href: '/loyalty',
+          createdAt: now,
+        });
+      }
+
+      if (unlockedReward) {
+        addNotificationInTx(tx, {
+          userId: targetUserId!,
+          type: 'reward_unlocked',
+          title: `Reward Unlocked: ${unlockedReward.rewardTitle}`,
+          message: `Redemption code ${unlockedReward.redemptionCode} is ready to claim at Paris Cafe.`,
+          href: '/loyalty',
+          createdAt: now,
+        });
+      }
 
       return { account: updatedAccount, transaction: stampTx, unlockedReward };
     });

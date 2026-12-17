@@ -70,16 +70,39 @@ export function HomePageSkeleton({ cardCount = 6 }: { cardCount?: number }) {
           <SkeletonBox tone="dark" className="h-11 w-full rounded-full" />
         </div>
 
-        <div className="grid grid-cols-3 gap-2.5">
-          {[0, 1, 2].map((i) => (
+        <div className="grid grid-cols-4 gap-2">
+          {[0, 1, 2, 3].map((i) => (
             <div
               key={i}
-              className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-[#8C5214]/20 bg-[#FCF5EB] py-3 px-2"
+              className="flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-2xl border border-[#8C5214]/20 bg-[#FCF5EB] py-2.5 px-1.5"
             >
-              <SkeletonBox className="h-8 w-8 rounded-xl" />
-              <SkeletonBox className="h-3 w-14" />
+              <SkeletonBox className="h-5 w-5 rounded-md" />
+              <SkeletonBox className="h-3 w-11" />
             </div>
           ))}
+        </div>
+
+        <div className="rounded-2xl border border-[#8C5214]/20 bg-[#FCF5EB] p-3.5 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <SkeletonBox className="h-8 w-8 rounded-xl shrink-0" />
+              <div className="space-y-1">
+                <SkeletonBox className="h-3.5 w-28" />
+                <SkeletonBox className="h-3 w-40" />
+              </div>
+            </div>
+            <SkeletonBox className="h-6 w-12 rounded-full shrink-0" />
+          </div>
+          <SkeletonBox className="h-2 w-full rounded-full" />
+        </div>
+
+        <div className="rounded-3xl bg-[#45030D] p-4 flex items-center justify-between gap-3">
+          <div className="space-y-2 flex-1">
+            <SkeletonBox tone="dark" className="h-5 w-24 rounded-full" />
+            <SkeletonBox tone="dark" className="h-6 w-40" />
+            <SkeletonBox tone="dark" className="h-3.5 w-32" />
+          </div>
+          <SkeletonBox tone="dark" className="h-20 w-20 rounded-full shrink-0" />
         </div>
       </section>
 
@@ -239,9 +262,12 @@ export function LoyaltyPageSkeleton({ stampCount = 10 }: { stampCount?: number }
             <SkeletonBox className="h-6 w-14 rounded-full" />
           </div>
 
-          <div className="grid grid-cols-5 gap-3 sm:gap-4 my-2">
+          <div className="grid grid-cols-5 gap-2.5 sm:gap-4">
             {Array.from({ length: stampCount }).map((_, idx) => (
-              <SkeletonBox key={idx} className="aspect-square rounded-2xl" />
+              <div key={idx} className="flex flex-col items-center gap-1">
+                <SkeletonBox className="w-full aspect-square max-w-[62px] rounded-full" />
+                <SkeletonBox className="h-2.5 w-5" />
+              </div>
             ))}
           </div>
 
@@ -274,12 +300,14 @@ export function OrdersPageSkeleton({ count = 3 }: { count?: number }) {
       aria-label="Loading Orders"
       className="mx-auto max-w-4xl px-4 py-4 sm:py-8 sm:px-6 space-y-4 sm:space-y-6 pb-28"
     >
-      <div className="flex items-end justify-between border-b border-[#8C5214]/15 pb-3.5 sm:pb-4">
-        <div className="space-y-2">
-          <SkeletonBox className="h-3 w-36" />
-          <SkeletonBox className="h-8 sm:h-10 w-40 sm:w-48" />
-        </div>
-        <SkeletonBox className="h-9 w-28 rounded-full" />
+      <div className="flex items-center justify-between">
+        <SkeletonBox className="h-9 w-36" />
+        <SkeletonBox className="h-9 w-24 rounded-full" />
+      </div>
+
+      <div className="grid grid-cols-2 gap-2 rounded-full border border-[#8C5214]/15 bg-[#FCF5EB] p-1">
+        <SkeletonBox className="h-10 w-full rounded-full" />
+        <SkeletonBox className="h-10 w-full rounded-full" />
       </div>
 
       <div className="space-y-4">

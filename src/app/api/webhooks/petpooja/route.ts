@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminDb } from '@/lib/firebase/admin';
 import { writeAuditLog } from '@/lib/server/auth';
+import { addNotificationInTx, buildOrderStatusNotificationCopy } from '@/lib/server/notifications';
 import { getPetpoojaConfig, mapPetpoojaStatusToOrderStatus } from '@/lib/server/petpooja';
 import { CafeOrder, KotTicket, OrderStatus } from '@/types';
 
@@ -126,6 +127,19 @@ export async function POST(request: NextRequest) {
           ...(mappedStatus === 'Cancelled' && reason ? { cancelReason: reason } : {}),
         };
         tx.update(kotRef, kotUpdate);
+      }
+
+      if (order.customerId) {
+        const copy = buildOrderStatusNotificationCopy(order.orderNumber, mappedStatus, reason);
+        addNotificationInTx(tx, {
+          userId: order.customerId,
+          type: copy.type,
+          title: copy.title,
+          message: copy.message,
+          orderId: order.id,
+          href: `/orders/${order.id}`,
+          createdAt: now,
+        });
       }
 
       return { ...order, ...orderUpdate };

@@ -28,7 +28,7 @@ import { BrandMark } from '@/components/BrandMark';
 import { AuthGateCard, KotDashboardSkeleton } from '@/components/PageSkeletons';
 
 export default function KotDashboardPage() {
-  const { profile, loading, getToken } = useAuth();
+  const { firebaseUser, profile, loading, syncingProfile, getToken } = useAuth();
   const { settings } = useCatalog();
   const { showToast } = useToast();
 
@@ -384,7 +384,7 @@ export default function KotDashboardPage() {
     });
   }, [tickets, statusFilter, searchQuery]);
 
-  if (loading) {
+  if (loading || (firebaseUser && syncingProfile && !profile)) {
     return <KotDashboardSkeleton />;
   }
 

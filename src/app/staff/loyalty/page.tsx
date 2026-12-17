@@ -41,7 +41,7 @@ interface StaffShiftSummary {
 }
 
 export default function StaffLoyaltyDeskPage() {
-  const { profile, loading, getToken } = useAuth();
+  const { firebaseUser, profile, loading, syncingProfile, getToken } = useAuth();
   const { settings } = useCatalog();
   const { showToast } = useToast();
 
@@ -291,7 +291,7 @@ export default function StaffLoyaltyDeskPage() {
     }
   };
 
-  if (loading) {
+  if (loading || (firebaseUser && syncingProfile && !profile)) {
     return <StaffDeskSkeleton />;
   }
 

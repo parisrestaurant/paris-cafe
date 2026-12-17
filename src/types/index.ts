@@ -356,3 +356,27 @@ export interface StorageAssetItem {
   inUse: boolean;
   usedBy: string[];
 }
+
+export type AppNotificationType =
+  | 'order_ready'
+  | 'order_status'
+  | 'order_item_cancelled'
+  | 'loyalty_stamp'
+  | 'reward_unlocked'
+  | 'offer'
+  | 'kot_new'
+  | 'reminder';
+
+export interface AppNotification {
+  id: string;
+  userId?: string;
+  targetRole?: 'kitchen_staff' | 'admin' | 'cafe_staff' | 'customer';
+  type: AppNotificationType;
+  title: string;
+  message: string;
+  href?: string;
+  orderId?: string;
+  readBy: string[];
+  createdAt: string;
+  isPotential?: boolean;
+}

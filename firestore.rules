@@ -108,7 +108,7 @@ service cloud.firestore {
     }
 
     match /notifications/{id} {
-      allow read: if isStaffOrAdmin();
+      allow read: if isStaffOrAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
       allow write: if false;
     }
 
