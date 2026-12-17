@@ -27,7 +27,7 @@ import { PhoneOtpVerification } from '@/components/PhoneOtpVerification';
 import { UserAvatar } from '@/components/UserAvatar';
 import { AuthGateCard, ProfilePageSkeleton } from '@/components/PageSkeletons';
 import { useToast } from '@/components/Toast';
-import { formatINR, getOrderCancellationSummary } from '@/lib/utils';
+import { formatINR, getOrderCancellationSummary, resolveStampRewardRule } from '@/lib/utils';
 import { formatDateTimeIST } from '@/lib/timezone';
 import { OrderStatus } from '@/types';
 
@@ -86,7 +86,7 @@ export default function ProfilePage() {
     refreshProfile,
     getToken,
   } = useAuth();
-  const { settings, loading: catalogLoading } = useCatalog();
+  const { settings, rewards, loading: catalogLoading } = useCatalog();
   const { showToast } = useToast();
 
   const [editingProfile, setEditingProfile] = useState(false);
@@ -171,6 +171,7 @@ export default function ProfilePage() {
     );
   }
 
+  const { threshold: rewardThreshold } = resolveStampRewardRule(settings, rewards);
   const stepIndex = latestOrder ? PROGRESS_STEPS.indexOf(latestOrder.status) : -1;
   const cancellationInfo = latestOrder ? getOrderCancellationSummary(latestOrder) : null;
 
@@ -573,7 +574,7 @@ export default function ProfilePage() {
                   Active Card
                 </span>
                 <span className="font-display text-2xl font-bold text-[#45030D]">
-                  {loyalty?.currentCycleStamps ?? 0}/{settings.defaultRewardThreshold}
+                  {loyalty?.currentCycleStamps ?? 0}/{rewardThreshold}
                 </span>
               </div>
               <div className="rounded-xl border border-[#8C5214]/15 bg-[#F5DFC2]/55 p-3 text-center">

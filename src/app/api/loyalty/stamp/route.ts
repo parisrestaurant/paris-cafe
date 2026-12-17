@@ -18,7 +18,7 @@ import {
   StampTransaction,
   UserProfile,
 } from '@/types';
-import { generateShortCode, getDayKey } from '@/lib/utils';
+import { generateShortCode, getDayKey, resolveStampRewardRule } from '@/lib/utils';
 
 const IssueStampSchema = z.object({
   userId: z.string().min(1).optional(),
@@ -181,37 +181,45 @@ export async function POST(request: NextRequest) {
             ? -Math.abs(rawDelta || 1)
             : Math.abs(rawDelta || 1);
 
+      // Check active rewards ordered by smallest threshold first
+      const rewardsSnap = await tx.get(
+        db.collection('rewards').where('isActive', '==', true)
+      );
+      const activeRewards = rewardsSnap.docs.map((d) => d.data() as LoyaltyReward);
+      const { threshold, rewardLabel, primaryReward } = resolveStampRewardRule(
+        settings,
+        activeRewards
+      );
+
+      if (mode === 'earn' && existingAccount.currentCycleStamps >= threshold) {
+        throw new AuthError(
+          'All stamps collected! Customer can Claim Reward now or tap Start Over on their Loyalty Card.',
+          409
+        );
+      }
+
       const newTotalStamps = Math.max(0, existingAccount.totalStamps + delta);
       let newCycleStamps = Math.max(0, existingAccount.currentCycleStamps + delta);
       const newLifetimeStamps =
         delta > 0 ? existingAccount.lifetimeStamps + delta : existingAccount.lifetimeStamps;
 
-      // Check active rewards ordered by smallest threshold first
-      const rewardsSnap = await tx.get(
-        db.collection('rewards').where('isActive', '==', true)
-      );
-      const activeRewards = rewardsSnap.docs
-        .map((d) => d.data() as LoyaltyReward)
-        .sort((a, b) => a.requiredStamps - b.requiredStamps);
-
-      const threshold =
-        activeRewards[0]?.requiredStamps || settings.defaultRewardThreshold || 10;
-      const targetReward: LoyaltyReward = activeRewards[0] || {
-        id: 'default-reward',
-        title: settings.defaultRewardItem,
+      const targetReward: LoyaltyReward = {
+        id: primaryReward?.id || 'default-reward',
+        title: rewardLabel,
         description: `Unlocked at ${threshold} stamps`,
         requiredStamps: threshold,
-        rewardItemName: settings.defaultRewardItem,
-        expiryDays: settings.rewardExpiryDays || 30,
+        rewardItemName: rewardLabel,
+        expiryDays: primaryReward?.expiryDays || settings.rewardExpiryDays || 30,
         isActive: true,
-        sortOrder: 1,
-        createdAt: now,
+        sortOrder: primaryReward?.sortOrder || 1,
+        createdAt: primaryReward?.createdAt || now,
         updatedAt: now,
       };
 
       let unlockedReward: RewardRedemption | null = null;
       if (delta > 0 && newCycleStamps >= threshold) {
-        newCycleStamps = newCycleStamps - threshold;
+        // Keep all stamps visibly filled so the customer sees the Claim Reward & Start Over celebration
+        newCycleStamps = threshold;
         const expiryDate = new Date(
           nowDate.getTime() + (targetReward.expiryDays || 30) * 86_400_000
         ).toISOString();
@@ -256,6 +264,7 @@ export async function POST(request: NextRequest) {
         customerPhone: targetUser.phoneNumber,
         totalStamps: newTotalStamps,
         currentCycleStamps: newCycleStamps,
+        cycleRewardUnlocked: unlockedReward ? true : Boolean(existingAccount.cycleRewardUnlocked),
         lifetimeStamps: newLifetimeStamps,
         qrToken: generateShortCode('PC-QR', 12), // Rotate QR token immediately to prevent replay
         qrTokenUpdatedAt: now,
@@ -269,8 +278,14 @@ export async function POST(request: NextRequest) {
         addNotificationInTx(tx, {
           userId: targetUserId!,
           type: 'loyalty_stamp',
-          title: `+${delta} Stamp${delta > 1 ? 's' : ''} Added!`,
-          message: `You now have ${newCycleStamps}/${threshold} stamps toward ${targetReward.title}.`,
+          title:
+            newCycleStamps >= threshold
+              ? `All ${threshold} Stamps Collected!`
+              : `+${delta} Stamp${delta > 1 ? 's' : ''} Added!`,
+          message:
+            newCycleStamps >= threshold
+              ? `Tap to claim ${targetReward.title} and start your next stamp card.`
+              : `You now have ${newCycleStamps}/${threshold} stamps toward ${targetReward.title}.`,
           href: '/loyalty',
           createdAt: now,
         });

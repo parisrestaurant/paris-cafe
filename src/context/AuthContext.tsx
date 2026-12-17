@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import {
   User,
   GoogleAuthProvider,
@@ -19,6 +20,7 @@ import {
   unlockOrderReadyAudio,
 } from '@/lib/orderAlerts';
 import { useToast } from '@/components/Toast';
+import { OrderReadyPopup } from '@/components/OrderReadyPopup';
 import { AppNotification, CafeOrder, LoyaltyAccount, UserProfile } from '@/types';
 
 interface AuthContextValue {
@@ -67,10 +69,17 @@ function mapFirebaseAuthError(err: unknown): string {
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const { showToast } = useToast();
+  const pathname = usePathname();
+  const isOperationalRoute = Boolean(
+    pathname?.startsWith('/admin') ||
+      pathname?.startsWith('/kot') ||
+      pathname?.startsWith('/staff')
+  );
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loyalty, setLoyalty] = useState<LoyaltyAccount | null>(null);
   const [latestOrder, setLatestOrder] = useState<CafeOrder | null>(null);
+  const [readyPopupOrder, setReadyPopupOrder] = useState<CafeOrder | null>(null);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [potentialNotifications, setPotentialNotifications] = useState<AppNotification[]>([]);
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
@@ -84,6 +93,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const ordersInitializedRef = useRef(false);
   const readyAlertedIdsRef = useRef<Set<string>>(new Set());
   const alertsEnabledRef = useRef(true);
+  const isOperationalRouteRef = useRef(isOperationalRoute);
+  const readyPopupOrderRef = useRef<CafeOrder | null>(null);
   const notificationsRef = useRef<AppNotification[]>([]);
   const potentialNotificationsRef = useRef<AppNotification[]>([]);
   const showToastRef = useRef(showToast);
@@ -91,6 +102,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     alertsEnabledRef.current = alertsEnabled;
   }, [alertsEnabled]);
+
+  useEffect(() => {
+    isOperationalRouteRef.current = isOperationalRoute;
+  }, [isOperationalRoute]);
+
+  useEffect(() => {
+    readyPopupOrderRef.current = readyPopupOrder;
+  }, [readyPopupOrder]);
 
   useEffect(() => {
     notificationsRef.current = notifications;
@@ -130,35 +149,62 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const processOrderAlerts = useCallback((orders: CafeOrder[]) => {
-    if (!ordersInitializedRef.current) {
-      prevOrderStatusesRef.current.clear();
-      orders.forEach((o) => {
-        prevOrderStatusesRef.current.set(o.id, o.status);
-      });
-      ordersInitializedRef.current = true;
-      return;
-    }
+    const triggerReadyAlert = (order: CafeOrder) => {
+      if (readyAlertedIdsRef.current.has(order.id)) return;
+      const seenKey = `paris_cafe_ready_seen_${order.id}_${order.updatedAt || ''}`;
+      try {
+        if (window.sessionStorage.getItem(seenKey) === '1') {
+          readyAlertedIdsRef.current.add(order.id);
+          return;
+        }
+        window.sessionStorage.setItem(seenKey, '1');
+      } catch {
+        // ignore storage restrictions
+      }
+
+      readyAlertedIdsRef.current.add(order.id);
+      if (!isOperationalRouteRef.current) {
+        setReadyPopupOrder(order);
+      }
+      showToastRef.current(
+        `Order ${order.orderNumber} is Ready! Please collect from the counter.`,
+        'success',
+        8000
+      );
+      if (alertsEnabledRef.current) {
+        playOrderReadyChime();
+        showOrderBrowserNotification({
+          title: `Order ${order.orderNumber} Is Ready!`,
+          body: 'Freshly prepared and waiting for you at Paris Cafe, Madikeri.',
+          url: `/orders/${order.id}`,
+          tag: `order-ready-${order.id}`,
+        });
+      }
+    };
+
+    const isInitialLoad = !ordersInitializedRef.current;
+    const nowMs = Date.now();
 
     orders.forEach((o) => {
       const prev = prevOrderStatusesRef.current.get(o.id);
-      if (o.status === 'Ready' && prev && prev !== 'Ready' && !readyAlertedIdsRef.current.has(o.id)) {
-        readyAlertedIdsRef.current.add(o.id);
-        showToastRef.current(
-          `Order ${o.orderNumber} is Ready! Please collect from the counter.`,
-          'success'
-        );
-        if (alertsEnabledRef.current) {
-          playOrderReadyChime();
-          showOrderBrowserNotification({
-            title: `Order ${o.orderNumber} Is Ready!`,
-            body: 'Freshly prepared and waiting for you at Paris Cafe, Madikeri.',
-            url: `/orders/${o.id}`,
-            tag: `order-ready-${o.id}`,
-          });
+      if (readyPopupOrderRef.current?.id === o.id && o.status !== 'Ready') {
+        setReadyPopupOrder(null);
+      }
+
+      if (o.status === 'Ready') {
+        const transitionedToReady = !isInitialLoad && prev && prev !== 'Ready';
+        const updatedMs = Date.parse(o.updatedAt || o.createdAt || '');
+        const recentlyReadyOnResume =
+          isInitialLoad && Number.isFinite(updatedMs) && nowMs - updatedMs < 180_000;
+
+        if (transitionedToReady || recentlyReadyOnResume) {
+          triggerReadyAlert(o);
         }
       }
       prevOrderStatusesRef.current.set(o.id, o.status);
     });
+
+    ordersInitializedRef.current = true;
   }, []);
 
   const fetchUserNotifications = useCallback(async (userObj: User) => {
@@ -329,6 +375,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setProfile(null);
         setLoyalty(null);
         setLatestOrder(null);
+        setReadyPopupOrder(null);
         setNotifications([]);
         setPotentialNotifications([]);
         setUnreadNotificationCount(0);
@@ -448,6 +495,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [syncWithServer, pickDisplayOrder, processOrderAlerts, fetchUserNotifications]);
 
+  const dismissReadyPopup = useCallback(() => {
+    setReadyPopupOrder(null);
+  }, []);
+
   const signInWithGoogle = useCallback(async () => {
     setAuthError(null);
     setSigningIn(true);
@@ -483,6 +534,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setProfile(null);
     setLoyalty(null);
     setLatestOrder(null);
+    setReadyPopupOrder(null);
     setNotifications([]);
     setPotentialNotifications([]);
     setUnreadNotificationCount(0);
@@ -659,6 +711,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }}
     >
       {children}
+      {!isOperationalRoute && (
+        <OrderReadyPopup
+          key={readyPopupOrder?.id || 'none'}
+          order={readyPopupOrder}
+          onClose={dismissReadyPopup}
+          durationMs={15000}
+        />
+      )}
     </AuthContext.Provider>
   );
 }

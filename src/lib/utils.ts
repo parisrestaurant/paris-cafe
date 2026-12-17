@@ -1,4 +1,4 @@
-import { CafeOrder } from '@/types';
+import { CafeOrder, CafeSettings, LoyaltyReward } from '@/types';
 import { formatInTimeZone } from './timezone';
 
 export function formatINR(amount: number): string {
@@ -71,4 +71,29 @@ export function getOrderCancellationSummary(order: CafeOrder) {
     hasPartialCancellation,
     partialReasons,
   };
+}
+
+/**
+ * Resolves the active stamp-card threshold and reward item using the Admin-configured
+ * `defaultRewardThreshold` as the canonical threshold before falling back to reward tiers.
+ */
+export function resolveStampRewardRule(
+  settings?: Partial<CafeSettings> | null,
+  rewards: LoyaltyReward[] = []
+): { threshold: number; rewardLabel: string; primaryReward?: LoyaltyReward } {
+  const activeRewards = rewards
+    .filter((r) => r.isActive)
+    .sort((a, b) => a.requiredStamps - b.requiredStamps);
+  const primaryReward = activeRewards[0];
+  const configuredThreshold = Number(settings?.defaultRewardThreshold || 0);
+  const threshold =
+    configuredThreshold > 0
+      ? configuredThreshold
+      : primaryReward?.requiredStamps || 10;
+  const rewardLabel =
+    settings?.defaultRewardItem?.trim() ||
+    primaryReward?.rewardItemName ||
+    'Complimentary Signature Beverage';
+
+  return { threshold, rewardLabel, primaryReward };
 }

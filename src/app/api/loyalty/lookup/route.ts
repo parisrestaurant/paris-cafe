@@ -7,7 +7,7 @@ import {
   requireRole,
 } from '@/lib/server/auth';
 import { DEFAULT_CAFE_SETTINGS } from '@/lib/seed-data';
-import { getDayKey } from '@/lib/utils';
+import { getDayKey, resolveStampRewardRule } from '@/lib/utils';
 import {
   CafeSettings,
   LoyaltyAccount,
@@ -143,14 +143,11 @@ export async function GET(request: NextRequest) {
       .filter((t) => t.type === 'earn' && t.delta > 0)
       .reduce((sum, t) => sum + t.delta, 0);
 
-    const activeRewards = rewardsSnap.docs
-      .map((d) => d.data() as LoyaltyReward)
-      .sort((a, b) => a.requiredStamps - b.requiredStamps);
-    const primaryReward = activeRewards[0];
-    const rewardThreshold =
-      primaryReward?.requiredStamps || settings.defaultRewardThreshold || 10;
-    const rewardItemName =
-      primaryReward?.rewardItemName || settings.defaultRewardItem || 'Free Cafe Reward';
+    const activeRewards = rewardsSnap.docs.map((d) => d.data() as LoyaltyReward);
+    const { threshold: rewardThreshold, rewardLabel: rewardItemName } = resolveStampRewardRule(
+      settings,
+      activeRewards
+    );
 
     return NextResponse.json({
       customer: user,

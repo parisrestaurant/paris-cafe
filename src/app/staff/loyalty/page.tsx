@@ -612,7 +612,12 @@ export default function StaffLoyaltyDeskPage() {
 
               <button
                 type="button"
-                disabled={issuing || dailyLimitReached || foundCustomer.status === 'suspended'}
+                disabled={
+                  issuing ||
+                  dailyLimitReached ||
+                  stampsLeftForReward === 0 ||
+                  foundCustomer.status === 'suspended'
+                }
                 onClick={handleIssueStamp}
                 className="w-full inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-2xl bg-[#45030D] px-5 py-3.5 text-sm sm:text-base font-semibold text-[#FCF5EB] hover:bg-[#320209] disabled:opacity-50 shadow-sm"
               >
@@ -621,7 +626,9 @@ export default function StaffLoyaltyDeskPage() {
                 ) : (
                   <Sparkles className="w-5 h-5 shrink-0" />
                 )}
-                {dailyLimitReached
+                {stampsLeftForReward === 0
+                  ? 'All Stamps Collected · Claim / Start Over'
+                  : dailyLimitReached
                   ? `Daily Limit Reached (${stampsToday}/${maxPerDay})`
                   : 'Issue +1 Stamp'}
               </button>

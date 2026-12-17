@@ -192,6 +192,7 @@ export interface LoyaltyAccount {
   customerPhone: string | null;
   totalStamps: number;
   currentCycleStamps: number;
+  cycleRewardUnlocked?: boolean;
   lifetimeStamps: number;
   lifetimeRedemptions: number;
   qrToken: string;

@@ -21,7 +21,9 @@ export function LoyaltyAdminTab() {
 
   const [newRewardTitle, setNewRewardTitle] = useState('');
   const [newRewardItem, setNewRewardItem] = useState('');
-  const [newRewardStamps, setNewRewardStamps] = useState(10);
+  const [newRewardStamps, setNewRewardStamps] = useState(
+    settings.defaultRewardThreshold || 10
+  );
 
   const [manualUserId, setManualUserId] = useState('');
   const [manualMode, setManualMode] = useState<'manual_issue' | 'manual_reverse'>(

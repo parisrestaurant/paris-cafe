@@ -19,7 +19,7 @@ import { MenuItem } from '@/types';
 import { MenuItemCard } from '@/components/MenuItemCard';
 import { CustomizationModal } from '@/components/CustomizationModal';
 import { HomePageSkeleton } from '@/components/PageSkeletons';
-import { formatINR } from '@/lib/utils';
+import { formatINR, resolveStampRewardRule } from '@/lib/utils';
 
 function isCafeOpenNow(openTime: string, closeTime: string, orderingEnabled: boolean): boolean {
   if (!orderingEnabled) return false;
@@ -45,7 +45,7 @@ function isCafeOpenNow(openTime: string, closeTime: string, orderingEnabled: boo
 
 export default function HomePage() {
   const { profile, loyalty } = useAuth();
-  const { settings, items, loading: catalogLoading } = useCatalog();
+  const { settings, items, rewards, loading: catalogLoading } = useCatalog();
   const [customizeItem, setCustomizeItem] = useState<MenuItem | null>(null);
   const [heroSlide, setHeroSlide] = useState(0);
 
@@ -63,7 +63,10 @@ export default function HomePage() {
     return <HomePageSkeleton cardCount={Math.min(6, Math.max(4, items.length))} />;
   }
 
-  const stampThreshold = settings.defaultRewardThreshold || 10;
+  const { threshold: stampThreshold, rewardLabel: stampRewardLabel } = resolveStampRewardRule(
+    settings,
+    rewards
+  );
   const currentStamps = loyalty?.currentCycleStamps ?? 0;
   const stampPct = Math.min(100, Math.round((currentStamps / stampThreshold) * 100));
   const stampsRemaining = Math.max(0, stampThreshold - currentStamps);
@@ -85,7 +88,7 @@ export default function HomePage() {
       title: profile
         ? `${currentStamps} of ${stampThreshold} Stamps`
         : `Collect ${stampThreshold} Stamps`,
-      subtitle: `Unlock ${settings.defaultRewardItem} on your verified Madikeri cafe visits.`,
+      subtitle: `Unlock ${stampRewardLabel} on your verified Madikeri cafe visits.`,
       ctaLabel: 'Open Card',
       ctaHref: '/loyalty',
       imageUrl: settings.heroImageUrl || '/images/paris-cafe-interior.png',
@@ -253,19 +256,29 @@ export default function HomePage() {
                 </span>
                 <div className="min-w-0">
                   <p className="text-xs font-semibold text-[#2B0E12] truncate">
-                    {profile ? 'Your Loyalty Card' : 'Paris Café Loyalty Card'}
+                    {profile
+                      ? stampsRemaining === 0
+                        ? 'Claim Your Reward!'
+                        : 'Your Loyalty Card'
+                      : 'Paris Café Loyalty Card'}
                   </p>
                   <p className="text-[11px] text-[#6A4B42] truncate">
                     {profile
                       ? stampsRemaining === 0
-                        ? `Reward ready: ${settings.defaultRewardItem}`
-                        : `${stampsRemaining} more stamp${stampsRemaining === 1 ? '' : 's'} for ${settings.defaultRewardItem}`
-                      : `Collect ${stampThreshold} stamps · Unlock ${settings.defaultRewardItem}`}
+                        ? `All ${stampThreshold} stamps collected · ${stampRewardLabel}`
+                        : `${stampsRemaining} more stamp${stampsRemaining === 1 ? '' : 's'} for ${stampRewardLabel}`
+                      : `Collect ${stampThreshold} stamps · Unlock ${stampRewardLabel}`}
                   </p>
                 </div>
               </div>
-              <span className="rounded-full bg-[#F5DFC2] border border-[#8C5214]/20 px-2.5 py-1 font-mono text-[11px] font-bold text-[#45030D] shrink-0">
-                {currentStamps}/{stampThreshold}
+              <span
+                className={`rounded-full px-2.5 py-1 font-mono text-[11px] font-bold shrink-0 ${
+                  profile && stampsRemaining === 0
+                    ? 'bg-[#45030D] text-[#E2AA58]'
+                    : 'bg-[#F5DFC2] border border-[#8C5214]/20 text-[#45030D]'
+                }`}
+              >
+                {profile && stampsRemaining === 0 ? 'Claim' : `${currentStamps}/${stampThreshold}`}
               </span>
             </div>
 
@@ -328,14 +341,18 @@ export default function HomePage() {
                         {profile ? `Your Loyalty Card · ${currentStamps}/${stampThreshold} Stamps` : 'Collect Stamps · Unlock Treats'}
                       </p>
                       <p className="text-sm font-medium text-[#2B0E12] truncate">
-                        {settings.defaultRewardThreshold} Visits = {settings.defaultRewardItem}
+                        {stampThreshold} Visits = {stampRewardLabel}
                       </p>
                     </div>
                     <Link
                       href="/loyalty"
-                      className="rounded-full bg-[#B16A10]/20 px-3.5 py-1.5 text-xs font-semibold text-[#45030D] hover:bg-[#45030D] hover:text-[#FCF5EB] transition-colors shrink-0 whitespace-nowrap"
+                      className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors shrink-0 whitespace-nowrap ${
+                        profile && stampsRemaining === 0
+                          ? 'bg-[#45030D] text-[#E2AA58] hover:bg-[#2B0E12]'
+                          : 'bg-[#B16A10]/20 text-[#45030D] hover:bg-[#45030D] hover:text-[#FCF5EB]'
+                      }`}
                     >
-                      Open Card
+                      {profile && stampsRemaining === 0 ? 'Claim Reward' : 'Open Card'}
                     </Link>
                   </div>
                   {settings.loyaltyEnabled && (
