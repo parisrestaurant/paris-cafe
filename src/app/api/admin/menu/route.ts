@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getAdminDb } from '@/lib/firebase/admin';
 import { AuthError, handleApiError, requireRole, writeAuditLog } from '@/lib/server/auth';
+import { cleanupReplacedAssetIfUnused } from '@/lib/server/r2';
 import { MenuCategory, MenuItem } from '@/types';
 
 const CategorySchema = z.object({
@@ -190,6 +191,7 @@ export async function PATCH(request: NextRequest) {
     const ref = db.collection('menu_items').doc(id);
     const snap = await ref.get();
     if (!snap.exists) throw new AuthError('Menu item not found.', 404);
+    const existingItem = snap.data() as MenuItem;
 
     const updatePayload: Record<string, unknown> = { ...data, updatedAt: now };
     if (typeof data.categoryId === 'string') {
@@ -201,6 +203,17 @@ export async function PATCH(request: NextRequest) {
 
     await ref.update(updatePayload);
     const updated = (await ref.get()).data() as MenuItem;
+
+    if (
+      typeof updatePayload.imageUrl === 'string' &&
+      existingItem.imageUrl &&
+      existingItem.imageUrl !== updatePayload.imageUrl
+    ) {
+      await cleanupReplacedAssetIfUnused(
+        existingItem.imageUrl,
+        updatePayload.imageUrl
+      ).catch(() => {});
+    }
 
     await writeAuditLog({
       actorUid: ctx.uid,
@@ -227,7 +240,18 @@ export async function DELETE(request: NextRequest) {
 
     const db = getAdminDb();
     const collectionName = entity === 'category' ? 'menu_categories' : 'menu_items';
-    await db.collection(collectionName).doc(id).delete();
+    const docRef = db.collection(collectionName).doc(id);
+    const existingSnap = await docRef.get();
+    const oldImageUrl =
+      entity !== 'category' && existingSnap.exists
+        ? (existingSnap.data() as MenuItem).imageUrl
+        : undefined;
+
+    await docRef.delete();
+
+    if (oldImageUrl) {
+      await cleanupReplacedAssetIfUnused(oldImageUrl, undefined).catch(() => {});
+    }
 
     await writeAuditLog({
       actorUid: ctx.uid,

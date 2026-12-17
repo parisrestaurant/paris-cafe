@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAdminDb } from '@/lib/firebase/admin';
 import { ensureCatalogSeeded } from '@/lib/server/seed';
 import { handleApiError, requireRole, writeAuditLog } from '@/lib/server/auth';
+import { cleanupReplacedAssetIfUnused } from '@/lib/server/r2';
 import { CafeSettings } from '@/types';
 
 export async function PATCH(request: NextRequest) {
@@ -12,6 +13,10 @@ export async function PATCH(request: NextRequest) {
 
     const db = getAdminDb();
     const settingsRef = db.collection('cafe_settings').doc('main');
+    const existingSnap = await settingsRef.get();
+    const oldHeroUrl = existingSnap.exists
+      ? (existingSnap.data() as CafeSettings).heroImageUrl
+      : undefined;
     const now = new Date().toISOString();
 
     const sanitized: Partial<CafeSettings> = {
@@ -22,6 +27,14 @@ export async function PATCH(request: NextRequest) {
 
     await settingsRef.set(sanitized, { merge: true });
     const updatedSnap = await settingsRef.get();
+
+    if (
+      typeof body.heroImageUrl === 'string' &&
+      oldHeroUrl &&
+      oldHeroUrl !== body.heroImageUrl
+    ) {
+      await cleanupReplacedAssetIfUnused(oldHeroUrl, body.heroImageUrl).catch(() => {});
+    }
 
     await writeAuditLog({
       actorUid: ctx.uid,

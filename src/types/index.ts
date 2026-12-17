@@ -336,3 +336,23 @@ export interface CartItem {
   selectedCustomizations: SelectedCustomization[];
   notes?: string;
 }
+
+export interface R2Config {
+  accountId: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  bucketName: string;
+  publicUrl: string;
+  fallbackToFirebase: boolean;
+  updatedAt?: string;
+}
+
+export interface StorageAssetItem {
+  key: string;
+  url: string;
+  size: number;
+  lastModified: string;
+  folder: 'menu' | 'branding';
+  inUse: boolean;
+  usedBy: string[];
+}

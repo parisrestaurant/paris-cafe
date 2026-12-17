@@ -7,6 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/Toast';
 import { CafeOffer, CafeSettings } from '@/types';
 import { PetpoojaIntegrationCard } from './PetpoojaIntegrationCard';
+import { R2StorageManagerCard } from './R2StorageManagerCard';
 
 export function SettingsAdminTab() {
   const { settings, refreshCatalog } = useCatalog();
@@ -16,25 +17,51 @@ export function SettingsAdminTab() {
   const [form, setForm] = useState<CafeSettings>(settings);
   const [saving, setSaving] = useState(false);
   const [uploadingHero, setUploadingHero] = useState(false);
+  const [heroUploadError, setHeroUploadError] = useState<string | null>(null);
+  const [unsavedHeroUploads, setUnsavedHeroUploads] = useState<string[]>([]);
 
   const handleHeroUpload = async (file: File) => {
+    setHeroUploadError(null);
+    if (file.size > 5 * 1024 * 1024) {
+      const msg = `Hero image is ${(file.size / (1024 * 1024)).toFixed(1)} MB — max allowed is 5 MB.`;
+      setHeroUploadError(msg);
+      showToast(msg, 'error');
+      return;
+    }
+
     setUploadingHero(true);
     try {
       const token = await getToken();
       const fd = new FormData();
       fd.append('file', file);
       fd.append('folder', 'branding');
+      if (form.heroImageUrl && unsavedHeroUploads.includes(form.heroImageUrl)) {
+        fd.append('discardUnsavedUrl', form.heroImageUrl);
+      }
+
       const res = await fetch('/api/admin/upload', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
         body: fd,
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error);
+      if (!res.ok) throw new Error(data.error || 'Upload failed');
+
+      setUnsavedHeroUploads((prev) => [
+        ...prev.filter((u) => u !== form.heroImageUrl),
+        data.url,
+      ]);
       setForm((prev) => ({ ...prev, heroImageUrl: data.url }));
-      showToast('Hero image uploaded', 'success');
+      showToast(
+        data.storage === 'r2'
+          ? 'Hero image uploaded to Cloudflare R2'
+          : 'Hero image uploaded to Firebase Storage',
+        'success'
+      );
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Upload failed', 'error');
+      const msg = err instanceof Error ? err.message : 'Upload failed';
+      setHeroUploadError(msg);
+      showToast(msg, 'error');
     } finally {
       setUploadingHero(false);
     }
@@ -55,6 +82,24 @@ export function SettingsAdminTab() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
+
+      const unusedTemp = unsavedHeroUploads.filter((u) => u !== form.heroImageUrl);
+      setUnsavedHeroUploads([]);
+      if (unusedTemp.length > 0 && token) {
+        await Promise.all(
+          unusedTemp.map((u) =>
+            fetch('/api/admin/upload', {
+              method: 'DELETE',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`,
+              },
+              body: JSON.stringify({ url: u }),
+            }).catch(() => {})
+          )
+        );
+      }
+
       await refreshCatalog();
       showToast('All website & cafe settings saved', 'success');
     } catch (err) {
@@ -93,6 +138,7 @@ export function SettingsAdminTab() {
   return (
     <div className="space-y-6">
       <PetpoojaIntegrationCard />
+      <R2StorageManagerCard />
       <form onSubmit={handleSave} className="space-y-6">
       {/* Branding & Hero Content */}
       <section className="rounded-3xl border border-[#8C5214]/20 bg-[#FCF5EB] p-6 space-y-4">
@@ -177,35 +223,59 @@ export function SettingsAdminTab() {
               className="w-full rounded-xl border border-[#8C5214]/25 bg-white px-3 py-2 text-sm"
             />
           </div>
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-semibold text-[#8C5214] mb-1">
-              Hero Interior Image URL or Upload
+          <div className="sm:col-span-2 space-y-2">
+            <label className="block text-xs font-semibold text-[#8C5214]">
+              Hero Interior Image URL or Upload (Max 5 MB · JPG, PNG, WebP, AVIF)
             </label>
-            <div className="flex gap-2">
+            <div className="flex items-center gap-2.5">
+              {form.heroImageUrl && (
+                <img
+                  src={form.heroImageUrl}
+                  alt="Hero preview"
+                  className="h-11 w-14 rounded-xl object-cover border border-[#8C5214]/20 bg-[#EAD0AE] shrink-0"
+                />
+              )}
               <input
                 type="text"
                 value={form.heroImageUrl}
                 onChange={(e) => setForm({ ...form, heroImageUrl: e.target.value })}
-                className="flex-1 rounded-xl border border-[#8C5214]/25 bg-white px-3 py-2 text-sm"
+                className="flex-1 min-w-0 rounded-xl border border-[#8C5214]/25 bg-white px-3 py-2 text-sm"
               />
-              <label className="inline-flex items-center gap-1.5 rounded-xl border border-[#45030D] bg-[#F5DFC2] px-3.5 py-2 text-xs font-semibold text-[#45030D] cursor-pointer">
+              <label className="inline-flex items-center gap-1.5 rounded-xl border border-[#45030D] bg-[#F5DFC2] px-3.5 py-2 text-xs font-semibold text-[#45030D] cursor-pointer shrink-0">
                 {uploadingHero ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
                 ) : (
                   <Upload className="w-4 h-4" />
                 )}
-                Upload Hero
+                {uploadingHero ? 'Uploading...' : 'Upload Hero'}
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp,image/avif"
+                  disabled={uploadingHero}
                   className="hidden"
                   onChange={(e) => {
                     const f = e.target.files?.[0];
+                    e.target.value = '';
                     if (f) handleHeroUpload(f);
                   }}
                 />
               </label>
+              {form.heroImageUrl &&
+                form.heroImageUrl !== '/images/paris-cafe-interior.png' && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setForm({ ...form, heroImageUrl: '/images/paris-cafe-interior.png' })
+                    }
+                    className="rounded-xl border border-[#8C5214]/25 px-2.5 py-2 text-[11px] font-semibold text-[#6A4B42] hover:bg-[#F5DFC2] shrink-0"
+                  >
+                    Reset
+                  </button>
+                )}
             </div>
+            {heroUploadError && (
+              <p className="text-[11px] font-medium text-red-700">{heroUploadError}</p>
+            )}
           </div>
           <div className="sm:col-span-2">
             <label className="block text-xs font-semibold text-[#8C5214] mb-1">

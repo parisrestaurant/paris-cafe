@@ -28,6 +28,8 @@ export function MenuAdminTab() {
   const [editingItem, setEditingItem] = useState<Partial<MenuItem> | null>(null);
   const [savingItem, setSavingItem] = useState(false);
   const [uploadingImg, setUploadingImg] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [unsavedUploads, setUnsavedUploads] = useState<string[]>([]);
 
   const sortedCategories = [...categories].sort((a, b) => a.sortOrder - b.sortOrder);
 
@@ -117,7 +119,31 @@ export function MenuAdminTab() {
     showToast(`Deleted category ${cat.name}`, 'info');
   };
 
+  const cleanupUnsavedUrls = async (urls: string[]) => {
+    if (urls.length === 0) return;
+    try {
+      const token = await getToken();
+      if (!token) return;
+      await Promise.all(
+        urls.map((u) =>
+          fetch('/api/admin/upload', {
+            method: 'DELETE',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ url: u }),
+          }).catch(() => {})
+        )
+      );
+    } catch {
+      // best-effort orphan cleanup
+    }
+  };
+
   const openNewItem = () => {
+    setUploadError(null);
+    setUnsavedUploads([]);
     setEditingItem({
       categoryId: sortedCategories[0]?.id || '',
       name: '',
@@ -136,26 +162,59 @@ export function MenuAdminTab() {
   };
 
   const handleUploadImage = async (file: File) => {
+    setUploadError(null);
+    if (file.size > 5 * 1024 * 1024) {
+      const msg = `Image is ${(file.size / (1024 * 1024)).toFixed(1)} MB — maximum allowed is 5 MB.`;
+      setUploadError(msg);
+      showToast(msg, 'error');
+      return;
+    }
+
     setUploadingImg(true);
     try {
       const token = await getToken();
       const fd = new FormData();
       fd.append('file', file);
       fd.append('folder', 'menu');
+      const currentImg = editingItem?.imageUrl || '';
+      if (currentImg && unsavedUploads.includes(currentImg)) {
+        fd.append('discardUnsavedUrl', currentImg);
+      }
+
       const res = await fetch('/api/admin/upload', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
         body: fd,
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error);
+      if (!res.ok) throw new Error(data.error || 'Upload failed');
+
+      setUnsavedUploads((prev) => [
+        ...prev.filter((u) => u !== currentImg),
+        data.url,
+      ]);
       setEditingItem((prev) => (prev ? { ...prev, imageUrl: data.url } : prev));
-      showToast('Image uploaded to Firebase Storage', 'success');
+      showToast(
+        data.storage === 'r2'
+          ? 'Image uploaded to Cloudflare R2'
+          : 'Image uploaded to Firebase Storage',
+        'success'
+      );
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Upload failed', 'error');
+      const msg = err instanceof Error ? err.message : 'Upload failed';
+      setUploadError(msg);
+      showToast(msg, 'error');
     } finally {
       setUploadingImg(false);
     }
+  };
+
+  const handleCancelEdit = async () => {
+    const toDelete = [...unsavedUploads];
+    setUnsavedUploads([]);
+    setUploadError(null);
+    setEditingItem(null);
+    await cleanupUnsavedUrls(toDelete);
   };
 
   const handleSaveItem = async (e: React.FormEvent) => {
@@ -179,7 +238,13 @@ export function MenuAdminTab() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
+
+      const finalUrl = editingItem.imageUrl || '';
+      const unusedTempUrls = unsavedUploads.filter((u) => u !== finalUrl);
+      setUnsavedUploads([]);
+      setUploadError(null);
       setEditingItem(null);
+      await cleanupUnsavedUrls(unusedTempUrls);
       await refreshCatalog();
       showToast(isEdit ? 'Menu item updated' : 'Menu item added', 'success');
     } catch (err) {
@@ -352,7 +417,11 @@ export function MenuAdminTab() {
                   <div className="flex gap-1">
                     <button
                       type="button"
-                      onClick={() => setEditingItem(item)}
+                      onClick={() => {
+                        setUploadError(null);
+                        setUnsavedUploads([]);
+                        setEditingItem(item);
+                      }}
                       className="rounded-lg p-1.5 text-[#45030D] hover:bg-white"
                       aria-label="Edit item"
                     >
@@ -554,37 +623,64 @@ export function MenuAdminTab() {
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-[#8C5214] mb-1">
-                Dish Image URL or Upload
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-[#8C5214]">
+                Dish Image URL or Upload (Max 5 MB · JPG, PNG, WebP, AVIF)
               </label>
-              <div className="flex gap-2">
+              <div className="flex items-center gap-2.5">
+                {editingItem.imageUrl && (
+                  <img
+                    src={editingItem.imageUrl}
+                    alt="Dish preview"
+                    className="h-11 w-11 rounded-xl object-cover border border-[#8C5214]/20 bg-[#EAD0AE] shrink-0"
+                  />
+                )}
                 <input
                   type="text"
                   value={editingItem.imageUrl || ''}
                   onChange={(e) =>
                     setEditingItem({ ...editingItem, imageUrl: e.target.value })
                   }
-                  className="flex-1 rounded-xl border border-[#8C5214]/25 bg-white px-3 py-2 text-sm"
+                  className="flex-1 min-w-0 rounded-xl border border-[#8C5214]/25 bg-white px-3 py-2 text-sm"
                 />
-                <label className="inline-flex items-center gap-1.5 rounded-xl border border-[#45030D] bg-[#F5DFC2] px-3.5 py-2 text-xs font-semibold text-[#45030D] cursor-pointer">
+                <label className="inline-flex items-center gap-1.5 rounded-xl border border-[#45030D] bg-[#F5DFC2] px-3.5 py-2 text-xs font-semibold text-[#45030D] cursor-pointer shrink-0">
                   {uploadingImg ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
                   ) : (
                     <Upload className="w-4 h-4" />
                   )}
-                  Upload
+                  {uploadingImg ? 'Uploading...' : 'Upload'}
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/webp,image/avif"
+                    disabled={uploadingImg}
                     className="hidden"
                     onChange={(e) => {
                       const f = e.target.files?.[0];
+                      e.target.value = '';
                       if (f) handleUploadImage(f);
                     }}
                   />
                 </label>
+                {editingItem.imageUrl &&
+                  editingItem.imageUrl !== '/images/coorg-cappuccino.jpg' && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingItem({
+                          ...editingItem,
+                          imageUrl: '/images/coorg-cappuccino.jpg',
+                        })
+                      }
+                      className="rounded-xl border border-[#8C5214]/25 px-2.5 py-2 text-[11px] font-semibold text-[#6A4B42] hover:bg-[#F5DFC2] shrink-0"
+                    >
+                      Reset
+                    </button>
+                  )}
               </div>
+              {uploadError && (
+                <p className="text-[11px] font-medium text-red-700">{uploadError}</p>
+              )}
             </div>
 
             <div className="flex flex-wrap gap-4 pt-1 text-xs font-medium">
@@ -643,8 +739,9 @@ export function MenuAdminTab() {
             <div className="flex justify-end gap-2 pt-3 border-t border-[#8C5214]/15">
               <button
                 type="button"
-                onClick={() => setEditingItem(null)}
-                className="rounded-full px-4 py-2 text-xs font-semibold text-[#6A4B42]"
+                disabled={savingItem || uploadingImg}
+                onClick={handleCancelEdit}
+                className="rounded-full px-4 py-2 text-xs font-semibold text-[#6A4B42] disabled:opacity-50"
               >
                 Cancel
               </button>
