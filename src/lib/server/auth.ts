@@ -56,12 +56,26 @@ export async function verifyRequestAuth(request: NextRequest): Promise<Authentic
   try {
     decoded = await getAdminAuth().verifyIdToken(idToken);
   } catch (err) {
+    const errCode = (err as { code?: string })?.code || '';
     console.warn(
       'verifyIdToken failed:',
-      (err as { code?: string })?.code || '',
+      errCode,
       (err as Error)?.message || err
     );
-    throw new AuthError('Invalid or expired authentication token', 401);
+
+    if (process.env.FIREBASE_AUTH_EMULATOR_HOST) {
+      throw new AuthError(`Invalid or expired authentication token (${errCode || 'emulator'})`, 401);
+    }
+
+    try {
+      const { verifyFirebaseIdTokenDirect } = await import('@/lib/server/firebase-jwt');
+      decoded = await verifyFirebaseIdTokenDirect(idToken);
+    } catch (fallbackErr) {
+      const fallbackMsg =
+        fallbackErr instanceof Error ? fallbackErr.message : 'Verification failed';
+      console.warn('verifyFirebaseIdTokenDirect failed:', fallbackMsg);
+      throw new AuthError(`Invalid or expired authentication token (${fallbackMsg})`, 401);
+    }
   }
 
   const db = getAdminDb();

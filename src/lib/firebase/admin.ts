@@ -20,13 +20,17 @@ function getAdminApp(): App {
     return adminApp;
   }
 
-  const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || 'paris-cafe-madikeri';
-  const storageBucket =
-    process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || 'paris-cafe-madikeri.appspot.com';
+  const projectId = (
+    process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || 'paris-cafe-madikeri'
+  ).trim();
+  const storageBucket = (
+    process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || 'paris-cafe-madikeri.appspot.com'
+  ).trim();
   const serviceAccountRaw = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
 
   if (serviceAccountRaw) {
-    const serviceAccount = JSON.parse(serviceAccountRaw);
+    const cleanedRaw = serviceAccountRaw.trim().replace(/^(['"])([\s\S]*)\1$/, '$2');
+    const serviceAccount = JSON.parse(cleanedRaw);
     if (typeof serviceAccount.private_key === 'string') {
       serviceAccount.private_key = serviceAccount.private_key.replace(/\\n/g, '\n');
     }

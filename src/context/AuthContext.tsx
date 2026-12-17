@@ -39,6 +39,7 @@ interface AuthContextValue {
   refreshProfile: () => Promise<void>;
   refreshNotifications: () => Promise<void>;
   markNotificationRead: (id?: string) => Promise<void>;
+  clearNotifications: (id?: string) => Promise<void>;
   toggleAlerts: () => Promise<void>;
   retrySync: () => Promise<UserProfile | null>;
   getToken: (forceRefresh?: boolean) => Promise<string | null>;
@@ -83,11 +84,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const ordersInitializedRef = useRef(false);
   const readyAlertedIdsRef = useRef<Set<string>>(new Set());
   const alertsEnabledRef = useRef(true);
+  const notificationsRef = useRef<AppNotification[]>([]);
+  const potentialNotificationsRef = useRef<AppNotification[]>([]);
   const showToastRef = useRef(showToast);
 
   useEffect(() => {
     alertsEnabledRef.current = alertsEnabled;
   }, [alertsEnabled]);
+
+  useEffect(() => {
+    notificationsRef.current = notifications;
+  }, [notifications]);
+
+  useEffect(() => {
+    potentialNotificationsRef.current = potentialNotifications;
+  }, [potentialNotifications]);
 
   useEffect(() => {
     showToastRef.current = showToast;
@@ -491,34 +502,60 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (id?: string) => {
       if (!firebaseUser) return;
       const uid = firebaseUser.uid;
-      setNotifications((prev) =>
-        prev.map((n) => {
-          if (!id || n.id === id) {
-            return n.readBy?.includes(uid) ? n : { ...n, readBy: [...(n.readBy || []), uid] };
-          }
-          return n;
-        })
+      const potentialIds = potentialNotificationsRef.current.map((p) => p.id);
+
+      if (id) {
+        const nextNotifs = notificationsRef.current.filter((n) => n.id !== id);
+        const nextPotential = potentialNotificationsRef.current.filter((n) => n.id !== id);
+        setNotifications(nextNotifs);
+        setPotentialNotifications(nextPotential);
+        setUnreadNotificationCount(
+          nextNotifs.filter((n) => !(n.readBy || []).includes(uid)).length +
+            nextPotential.filter((n) => !(n.readBy || []).includes(uid)).length
+        );
+      } else {
+        setNotifications([]);
+        setPotentialNotifications([]);
+        setUnreadNotificationCount(0);
+      }
+
+      const payload = JSON.stringify(
+        id ? { id } : { markAll: true, clearAll: true, potentialIds }
       );
-      setUnreadNotificationCount((prevCount) => {
-        if (!id) return 0;
-        return Math.max(0, prevCount - 1);
-      });
 
       try {
-        const token = await firebaseUser.getIdToken();
-        await fetch('/api/notifications', {
+        let token = await firebaseUser.getIdToken();
+        let res = await fetch('/api/notifications', {
           method: 'PATCH',
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify(id ? { id } : { markAll: true }),
+          body: payload,
         });
+        if (res.status === 401) {
+          token = await firebaseUser.getIdToken(true);
+          res = await fetch('/api/notifications', {
+            method: 'PATCH',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: payload,
+          });
+        }
       } catch {
-        // ignore network error; optimistic update already applied
+        // ignore network error; optimistic clear already applied
       }
     },
     [firebaseUser]
+  );
+
+  const clearNotifications = useCallback(
+    async (id?: string) => {
+      await markNotificationRead(id);
+    },
+    [markNotificationRead]
   );
 
   const toggleAlerts = useCallback(async () => {
@@ -614,6 +651,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         refreshProfile,
         refreshNotifications,
         markNotificationRead,
+        clearNotifications,
         toggleAlerts,
         retrySync,
         getToken,

@@ -64,7 +64,7 @@ export default function RootLayout({
       >
         <Providers>
           <div className="flex min-h-screen min-h-dvh w-full flex-col">
-            <Suspense fallback={<div className="h-16 border-b border-[#8C5214]/15 bg-[#FCF5EB]" />}>
+            <Suspense fallback={null}>
               <Navbar />
             </Suspense>
             <main className="flex-1 w-full min-w-0">{children}</main>

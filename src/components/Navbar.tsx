@@ -115,6 +115,7 @@ export function Navbar() {
     signOut,
     refreshNotifications,
     markNotificationRead,
+    clearNotifications,
     toggleAlerts,
     loading,
     signingIn,
@@ -162,6 +163,10 @@ export function Navbar() {
     pathname.startsWith('/admin') ||
     pathname.startsWith('/kot') ||
     pathname.startsWith('/staff');
+
+  if (isOperationalRoute) {
+    return null;
+  }
 
   const hasActiveOrderAlert = Boolean(
     latestOrder && !['Completed', 'Cancelled'].includes(latestOrder.status)
@@ -363,13 +368,19 @@ export function Navbar() {
                         )}
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
-                        {unreadNotificationCount > 0 && (
+                        {(unreadNotificationCount > 0 ||
+                          notifications.length > 0 ||
+                          potentialNotifications.length > 0) && (
                           <button
                             type="button"
-                            onClick={() => markNotificationRead()}
-                            className="rounded-full px-2 py-1 text-[10px] font-semibold text-[#45030D] hover:bg-[#F5DFC2] transition-colors"
+                            onClick={() =>
+                              unreadNotificationCount > 0
+                                ? markNotificationRead()
+                                : clearNotifications()
+                            }
+                            className="whitespace-nowrap rounded-full px-2 py-1 text-[10px] font-semibold text-[#45030D] hover:bg-[#F5DFC2] transition-colors"
                           >
-                            Mark read
+                            {unreadNotificationCount > 0 ? 'Mark read' : 'Clear'}
                           </button>
                         )}
                         <button
@@ -421,25 +432,40 @@ export function Navbar() {
                           </div>
                           <div className="divide-y divide-[#8C5214]/10">
                             {potentialNotifications.map((item) => (
-                              <Link
+                              <div
                                 key={item.id}
-                                href={item.href || '/orders'}
-                                onClick={() => setNotifOpen(false)}
-                                className="flex items-start gap-2 px-3 py-2.5 hover:bg-[#F5DFC2]/45 transition-colors"
+                                className="flex items-start gap-1 px-3 py-2.5 hover:bg-[#F5DFC2]/45 transition-colors"
                               >
-                                <NotifTypeIcon type={item.type} />
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex items-center justify-between gap-1">
-                                    <p className="text-[11px] font-semibold text-[#2B0E12] leading-snug truncate">
-                                      {item.title}
+                                <Link
+                                  href={item.href || '/orders'}
+                                  onClick={() => {
+                                    markNotificationRead(item.id);
+                                    setNotifOpen(false);
+                                  }}
+                                  className="flex items-start gap-2 min-w-0 flex-1"
+                                >
+                                  <NotifTypeIcon type={item.type} />
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center justify-between gap-1">
+                                      <p className="text-[11px] font-semibold text-[#2B0E12] leading-snug truncate">
+                                        {item.title}
+                                      </p>
+                                      <ChevronRight className="w-3 h-3 text-[#8C5214] shrink-0" />
+                                    </div>
+                                    <p className="text-[10px] text-[#6A4B42] leading-snug line-clamp-2 mt-0.5">
+                                      {item.message}
                                     </p>
-                                    <ChevronRight className="w-3 h-3 text-[#8C5214] shrink-0" />
                                   </div>
-                                  <p className="text-[10px] text-[#6A4B42] leading-snug line-clamp-2 mt-0.5">
-                                    {item.message}
-                                  </p>
-                                </div>
-                              </Link>
+                                </Link>
+                                <button
+                                  type="button"
+                                  onClick={() => clearNotifications(item.id)}
+                                  className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[#8C5214]/70 hover:bg-[#EAD0AE]/60 hover:text-[#45030D] transition-colors"
+                                  aria-label={`Clear ${item.title}`}
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              </div>
                             ))}
                           </div>
                         </div>
@@ -456,43 +482,55 @@ export function Navbar() {
                                 profile?.uid && !(item.readBy || []).includes(profile.uid)
                               );
                               return (
-                                <Link
+                                <div
                                   key={item.id}
-                                  href={item.href || '/orders'}
-                                  onClick={() => {
-                                    if (isUnread) markNotificationRead(item.id);
-                                    setNotifOpen(false);
-                                  }}
-                                  className={`flex items-start gap-2 px-3 py-2.5 transition-colors hover:bg-[#F5DFC2]/50 ${
+                                  className={`flex items-start gap-1 px-3 py-2.5 transition-colors hover:bg-[#F5DFC2]/50 ${
                                     isUnread ? 'bg-[#F5DFC2]/35' : ''
                                   }`}
                                 >
-                                  <NotifTypeIcon type={item.type} />
-                                  <div className="min-w-0 flex-1">
-                                    <div className="flex items-center justify-between gap-1">
-                                      <p
-                                        className={`text-[11px] leading-snug truncate ${
-                                          isUnread
-                                            ? 'font-bold text-[#2B0E12]'
-                                            : 'font-medium text-[#2B0E12]'
-                                        }`}
-                                      >
-                                        {item.title}
-                                      </p>
-                                      <span className="flex items-center gap-1 shrink-0">
-                                        {isUnread && (
-                                          <span className="h-1.5 w-1.5 rounded-full bg-[#45030D]" />
-                                        )}
-                                        <span className="text-[9px] text-[#8C5214]">
-                                          {formatNotifTime(item.createdAt)}
+                                  <Link
+                                    href={item.href || '/orders'}
+                                    onClick={() => {
+                                      markNotificationRead(item.id);
+                                      setNotifOpen(false);
+                                    }}
+                                    className="flex items-start gap-2 min-w-0 flex-1"
+                                  >
+                                    <NotifTypeIcon type={item.type} />
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex items-center justify-between gap-1">
+                                        <p
+                                          className={`text-[11px] leading-snug truncate ${
+                                            isUnread
+                                              ? 'font-bold text-[#2B0E12]'
+                                              : 'font-medium text-[#2B0E12]'
+                                          }`}
+                                        >
+                                          {item.title}
+                                        </p>
+                                        <span className="flex items-center gap-1 shrink-0">
+                                          {isUnread && (
+                                            <span className="h-1.5 w-1.5 rounded-full bg-[#45030D]" />
+                                          )}
+                                          <span className="text-[9px] text-[#8C5214]">
+                                            {formatNotifTime(item.createdAt)}
+                                          </span>
                                         </span>
-                                      </span>
+                                      </div>
+                                      <p className="text-[10px] text-[#6A4B42] leading-snug line-clamp-2 mt-0.5">
+                                        {item.message}
+                                      </p>
                                     </div>
-                                    <p className="text-[10px] text-[#6A4B42] leading-snug line-clamp-2 mt-0.5">
-                                      {item.message}
-                                    </p>
-                                  </div>
-                                </Link>
+                                  </Link>
+                                  <button
+                                    type="button"
+                                    onClick={() => clearNotifications(item.id)}
+                                    className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[#8C5214]/70 hover:bg-[#EAD0AE]/60 hover:text-[#45030D] transition-colors"
+                                    aria-label={`Clear ${item.title}`}
+                                  >
+                                    <X className="w-3 h-3" />
+                                  </button>
+                                </div>
                               );
                             })}
                           </div>
@@ -512,20 +550,31 @@ export function Navbar() {
 
                     {/* Popover Footer */}
                     <div className="flex items-center justify-between gap-2 border-t border-[#8C5214]/15 px-3 py-2 bg-[#F5DFC2]/25 rounded-b-2xl text-[10px] font-semibold">
-                      <Link
-                        href="/orders"
-                        onClick={() => setNotifOpen(false)}
-                        className="text-[#45030D] hover:underline"
-                      >
-                        My Orders
-                      </Link>
-                      <Link
-                        href="/loyalty"
-                        onClick={() => setNotifOpen(false)}
-                        className="text-[#8C5214] hover:underline"
-                      >
-                        Loyalty Card
-                      </Link>
+                      <div className="flex items-center gap-3">
+                        <Link
+                          href="/orders"
+                          onClick={() => setNotifOpen(false)}
+                          className="text-[#45030D] hover:underline"
+                        >
+                          My Orders
+                        </Link>
+                        <Link
+                          href="/loyalty"
+                          onClick={() => setNotifOpen(false)}
+                          className="text-[#8C5214] hover:underline"
+                        >
+                          Loyalty Card
+                        </Link>
+                      </div>
+                      {(notifications.length > 0 || potentialNotifications.length > 0) && (
+                        <button
+                          type="button"
+                          onClick={() => clearNotifications()}
+                          className="text-[#6A4B42] hover:text-[#45030D] hover:underline transition-colors"
+                        >
+                          Clear all
+                        </button>
+                      )}
                     </div>
                   </div>
                 )}

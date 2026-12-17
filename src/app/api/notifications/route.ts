@@ -9,10 +9,35 @@ import {
 } from '@/types';
 import { formatINR } from '@/lib/utils';
 
+const MAX_DISMISSED_IDS = 80;
+
+function isPotentialNotificationId(id: string): boolean {
+  return id.startsWith('live-') || id.startsWith('potential-');
+}
+
+async function appendDismissedNotificationIds(
+  db: ReturnType<typeof getAdminDb>,
+  uid: string,
+  existingIds: string[] | undefined,
+  idsToAdd: string[]
+): Promise<void> {
+  const validAdds = idsToAdd.filter((id) => typeof id === 'string' && id.trim().length > 0);
+  if (validAdds.length === 0) return;
+
+  const merged = Array.from(new Set([...(existingIds || []), ...validAdds])).slice(
+    -MAX_DISMISSED_IDS
+  );
+  await db.collection('users').doc(uid).update({
+    dismissedNotificationIds: merged,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
 export async function GET(request: NextRequest) {
   try {
     const ctx = await verifyRequestAuth(request);
     const db = getAdminDb();
+    const dismissedSet = new Set(ctx.user.dismissedNotificationIds || []);
 
     const [notifsSnap, ordersSnap, redemptionsSnap] = await Promise.all([
       db
@@ -33,15 +58,24 @@ export async function GET(request: NextRequest) {
         .get(),
     ]);
 
-    const stored: AppNotification[] = notifsSnap.docs
+    const allStored: AppNotification[] = notifsSnap.docs
       .map((d) => d.data() as AppNotification)
-      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
+      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+
+    // Cleared or already-read notifications are omitted from the notification panel
+    const stored: AppNotification[] = allStored
+      .filter(
+        (n) =>
+          !(n.readBy || []).includes(ctx.uid) &&
+          !(n.clearedBy || []).includes(ctx.uid) &&
+          !dismissedSet.has(n.id)
+      )
       .slice(0, 25);
 
-    const potential: AppNotification[] = [];
+    const rawPotential: AppNotification[] = [];
     const now = new Date().toISOString();
 
-    // 1. Live active Ready/Preparing order highlight if not already at top of stored
+    // 1. Live active Ready/Preparing order highlight if not already stored
     const activeOrders = ordersSnap.docs
       .map((d) => d.data() as CafeOrder)
       .filter((o) => !['Completed', 'Cancelled'].includes(o.status))
@@ -51,9 +85,9 @@ export async function GET(request: NextRequest) {
       const o = activeOrders[0];
       const alreadyNotifiedReady =
         o.status === 'Ready' &&
-        stored.some((n) => n.orderId === o.id && n.type === 'order_ready');
+        allStored.some((n) => n.orderId === o.id && n.type === 'order_ready');
       if (!alreadyNotifiedReady) {
-        potential.push({
+        rawPotential.push({
           id: `live-order-${o.id}-${o.status}`,
           userId: ctx.uid,
           type: o.status === 'Ready' ? 'order_ready' : 'order_status',
@@ -77,7 +111,7 @@ export async function GET(request: NextRequest) {
     // 2. Unlocked loyalty reward voucher ready to redeem
     const unlockedRewards = redemptionsSnap.docs.map((d) => d.data() as RewardRedemption);
     for (const r of unlockedRewards.slice(0, 2)) {
-      potential.push({
+      rawPotential.push({
         id: `potential-reward-${r.id}`,
         userId: ctx.uid,
         type: 'reward_unlocked',
@@ -92,7 +126,7 @@ export async function GET(request: NextRequest) {
 
     // 3. Phone number setup reminder if missing
     if (!ctx.user.phoneNumber) {
-      potential.push({
+      rawPotential.push({
         id: `potential-phone-${ctx.uid}`,
         userId: ctx.uid,
         type: 'reminder',
@@ -105,9 +139,11 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    const unreadCount = stored.filter(
-      (n) => !(n.readBy || []).includes(ctx.uid)
-    ).length + potential.filter((p) => !(p.readBy || []).includes(ctx.uid)).length;
+    const potential = rawPotential.filter((p) => !dismissedSet.has(p.id));
+
+    const unreadCount =
+      stored.filter((n) => !(n.readBy || []).includes(ctx.uid)).length +
+      potential.filter((p) => !(p.readBy || []).includes(ctx.uid)).length;
 
     return NextResponse.json({
       notifications: stored,
@@ -119,17 +155,19 @@ export async function GET(request: NextRequest) {
   }
 }
 
-export async function PATCH(request: NextRequest) {
+async function handleDismissNotifications(request: NextRequest) {
   try {
     const ctx = await verifyRequestAuth(request);
     const body = (await request.json().catch(() => ({}))) as {
       id?: string;
       markAll?: boolean;
+      clearAll?: boolean;
+      potentialIds?: string[];
     };
 
     const db = getAdminDb();
 
-    if (body.markAll) {
+    if (body.markAll || body.clearAll) {
       const snap = await db
         .collection('notifications')
         .where('userId', '==', ctx.uid)
@@ -141,18 +179,32 @@ export async function PATCH(request: NextRequest) {
         snap.docs.forEach((doc) => {
           batch.update(doc.ref, {
             readBy: FieldValue.arrayUnion(ctx.uid),
+            clearedBy: FieldValue.arrayUnion(ctx.uid),
           });
         });
         await batch.commit();
       }
+
+      if (Array.isArray(body.potentialIds) && body.potentialIds.length > 0) {
+        await appendDismissedNotificationIds(
+          db,
+          ctx.uid,
+          ctx.user.dismissedNotificationIds,
+          body.potentialIds
+        );
+      }
+
       return NextResponse.json({ ok: true });
     }
 
     if (!body.id) {
-      throw new AuthError('Notification id or markAll is required.', 400);
+      throw new AuthError('Notification id, markAll, or clearAll is required.', 400);
     }
 
-    if (body.id.startsWith('live-') || body.id.startsWith('potential-')) {
+    if (isPotentialNotificationId(body.id)) {
+      await appendDismissedNotificationIds(db, ctx.uid, ctx.user.dismissedNotificationIds, [
+        body.id,
+      ]);
       return NextResponse.json({ ok: true });
     }
 
@@ -161,6 +213,7 @@ export async function PATCH(request: NextRequest) {
     if (snap.exists && (snap.data() as AppNotification).userId === ctx.uid) {
       await ref.update({
         readBy: FieldValue.arrayUnion(ctx.uid),
+        clearedBy: FieldValue.arrayUnion(ctx.uid),
       });
     }
 
@@ -168,4 +221,12 @@ export async function PATCH(request: NextRequest) {
   } catch (err) {
     return handleApiError(err);
   }
+}
+
+export async function PATCH(request: NextRequest) {
+  return handleDismissNotifications(request);
+}
+
+export async function DELETE(request: NextRequest) {
+  return handleDismissNotifications(request);
 }

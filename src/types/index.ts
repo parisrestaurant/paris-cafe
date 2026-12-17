@@ -16,6 +16,7 @@ export interface UserProfile {
   phoneVerified: boolean;
   role: UserRole;
   status: AccountStatus;
+  dismissedNotificationIds?: string[];
   createdAt: string;
   updatedAt: string;
 }
@@ -377,6 +378,7 @@ export interface AppNotification {
   href?: string;
   orderId?: string;
   readBy: string[];
+  clearedBy?: string[];
   createdAt: string;
   isPotential?: boolean;
 }

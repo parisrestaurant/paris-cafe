@@ -456,10 +456,10 @@ export function AdminDashboardSkeleton() {
   return (
     <div
       aria-label="Loading Admin Control Center"
-      className="w-full min-h-[calc(100vh-4rem)] px-3 py-4 sm:px-5 lg:px-6 lg:py-5 pb-20 lg:pb-6"
+      className="w-full min-h-screen min-h-dvh px-3 py-3 sm:px-5 lg:px-6 lg:py-4 pb-6"
     >
       <div className="grid gap-5 lg:grid-cols-[260px_1fr] items-start">
-        <aside className="hidden lg:flex flex-col justify-between rounded-2xl border border-[#8C5214]/20 bg-[#FCF5EB] p-5 min-h-[calc(100vh-6rem)]">
+        <aside className="hidden lg:flex flex-col justify-between rounded-2xl border border-[#8C5214]/20 bg-[#FCF5EB] p-5 min-h-[calc(100dvh-2rem)]">
           <div className="space-y-6">
             <div className="flex items-center gap-3 pb-4 border-b border-[#8C5214]/15">
               <SkeletonBox className="w-10 h-10 rounded-xl shrink-0" />
@@ -510,7 +510,7 @@ export function KotDashboardSkeleton() {
   return (
     <div
       aria-label="Loading Kitchen Display"
-      className="w-full min-h-[calc(100vh-4rem)] px-3 py-4 sm:px-5 lg:px-6 lg:py-5 space-y-5 pb-20 lg:pb-6"
+      className="w-full min-h-screen min-h-dvh px-3 py-3 sm:px-5 lg:px-6 lg:py-4 space-y-5 pb-6"
     >
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 rounded-3xl border border-[#8C5214]/20 bg-[#FCF5EB] p-5">
         <div className="flex items-center gap-3.5">

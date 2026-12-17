@@ -1,14 +1,18 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { collection, onSnapshot, orderBy, query } from 'firebase/firestore';
 import {
+  ArrowLeft,
   BellRing,
   Check,
   ChefHat,
   Clock,
+  LogOut,
   Printer,
   Search,
+  ShieldCheck,
   Volume2,
   VolumeX,
   XCircle,
@@ -28,7 +32,7 @@ import { BrandMark } from '@/components/BrandMark';
 import { AuthGateCard, KotDashboardSkeleton } from '@/components/PageSkeletons';
 
 export default function KotDashboardPage() {
-  const { firebaseUser, profile, loading, syncingProfile, authFetch } = useAuth();
+  const { firebaseUser, profile, loading, syncingProfile, authFetch, signOut } = useAuth();
   const { settings } = useCatalog();
   const { showToast } = useToast();
 
@@ -379,14 +383,33 @@ export default function KotDashboardPage() {
 
   if (!hasAccess) {
     return (
-      <div className="mx-auto max-w-xl px-4 py-16 text-center space-y-3">
-        <XCircle className="w-10 h-10 text-red-600 mx-auto" />
-        <h1 className="font-display text-3xl font-semibold text-[#2B0E12]">
-          Kitchen Access Restricted
-        </h1>
-        <p className="text-sm text-[#6A4B42]">
-          Your account ({profile.email}) is currently assigned the <strong>{profile.role}</strong> role. Ask an Admin to grant Kitchen Staff access.
-        </p>
+      <div className="min-h-screen min-h-dvh flex items-center justify-center px-4 py-16">
+        <div className="mx-auto max-w-xl text-center space-y-4">
+          <XCircle className="w-10 h-10 text-red-600 mx-auto" />
+          <h1 className="font-display text-3xl font-semibold text-[#2B0E12]">
+            Kitchen Access Restricted
+          </h1>
+          <p className="text-sm text-[#6A4B42]">
+            Your account ({profile.email}) is currently assigned the <strong>{profile.role}</strong> role. Ask an Admin to grant Kitchen Staff access.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#45030D] px-5 py-2.5 text-xs font-semibold text-[#FCF5EB]"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Back to Cafe
+            </Link>
+            <button
+              type="button"
+              onClick={() => signOut()}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#8C5214]/25 bg-[#FCF5EB] px-4 py-2.5 text-xs font-semibold text-[#2B0E12]"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              Sign Out
+            </button>
+          </div>
+        </div>
       </div>
     );
   }
@@ -430,7 +453,7 @@ export default function KotDashboardPage() {
 
   return (
     <>
-      <div className="no-print w-full min-h-[calc(100vh-4rem)] px-3 py-4 sm:px-5 lg:px-6 lg:py-5 space-y-5 pb-20 lg:pb-6">
+      <div className="no-print w-full min-h-screen min-h-dvh px-3 py-3 sm:px-5 lg:px-6 lg:py-4 space-y-5 pb-6">
         {soundEnabled && newOrderCount > 0 && (
           <button
             type="button"
@@ -545,6 +568,31 @@ export default function KotDashboardPage() {
                 All &amp; History
               </button>
             </div>
+
+            {['super_admin', 'admin'].includes(profile.role) && (
+              <Link
+                href="/admin"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#8C5214]/25 bg-[#F5DFC2]/70 px-3 py-2 text-xs font-semibold text-[#2B0E12] hover:bg-[#F5DFC2]"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-[#45030D]" />
+                Admin
+              </Link>
+            )}
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#8C5214]/25 bg-[#F5DFC2]/50 px-3 py-2 text-xs font-semibold text-[#2B0E12] hover:bg-[#F5DFC2]"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Cafe
+            </Link>
+            <button
+              type="button"
+              onClick={() => signOut()}
+              className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100"
+              aria-label="Sign Out"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+            </button>
           </div>
         </div>
 
