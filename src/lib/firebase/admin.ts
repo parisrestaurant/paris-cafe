@@ -1,13 +1,20 @@
-import { initializeApp, getApps, cert, App } from 'firebase-admin/app';
-import { getAuth, Auth } from 'firebase-admin/auth';
-import { getFirestore, Firestore } from 'firebase-admin/firestore';
-import { getStorage, Storage } from 'firebase-admin/storage';
+import type { App } from 'firebase-admin/app';
+import type { Auth } from 'firebase-admin/auth';
+import type { Firestore } from 'firebase-admin/firestore';
+import type { Storage } from 'firebase-admin/storage';
 
 let adminApp: App | undefined;
 let firestoreConfigured = false;
 
+/* eslint-disable @typescript-eslint/no-require-imports */
+function loadAppModule(): typeof import('firebase-admin/app') {
+  return require('firebase-admin/app');
+}
+
 function getAdminApp(): App {
   if (adminApp) return adminApp;
+
+  const { initializeApp, getApps, cert } = loadAppModule();
   if (getApps().length > 0) {
     adminApp = getApps()[0];
     return adminApp;
@@ -40,10 +47,13 @@ function getAdminApp(): App {
 }
 
 export function getAdminAuth(): Auth {
+  const { getAuth } = require('firebase-admin/auth') as typeof import('firebase-admin/auth');
   return getAuth(getAdminApp());
 }
 
 export function getAdminDb(): Firestore {
+  const { getFirestore } =
+    require('firebase-admin/firestore') as typeof import('firebase-admin/firestore');
   const db = getFirestore(getAdminApp());
   if (!firestoreConfigured) {
     firestoreConfigured = true;
@@ -57,5 +67,7 @@ export function getAdminDb(): Firestore {
 }
 
 export function getAdminStorage(): Storage {
+  const { getStorage } =
+    require('firebase-admin/storage') as typeof import('firebase-admin/storage');
   return getStorage(getAdminApp());
 }

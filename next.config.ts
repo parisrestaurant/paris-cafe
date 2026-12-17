@@ -6,8 +6,6 @@ const nextConfig: NextConfig = {
     "cbe9-49-238-55-129.ngrok-free.app",
     "*.ngrok-free.app",
   ],
-  cacheComponents: true,
-  partialPrefetching: true,
   images: {
     unoptimized: true,
     remotePatterns: [

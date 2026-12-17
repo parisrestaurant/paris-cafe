@@ -219,9 +219,9 @@ export default function CartPage() {
         body: JSON.stringify(payload),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data.error || 'Could not place order.');
+        throw new Error(data.error || `Could not place order (${res.status}).`);
       }
 
       clearCart();
