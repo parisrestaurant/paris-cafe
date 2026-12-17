@@ -59,8 +59,18 @@ export default function LoyaltyPage() {
         });
         if (res.ok && !cancelled) {
           const data = await res.json();
+          const nextRedemptions = (data.redemptions || []) as RewardRedemption[];
           setTransactions(data.transactions || []);
-          setRedemptions(data.redemptions || []);
+          setRedemptions(nextRedemptions);
+          setClaimSheetReward((openVoucher) => {
+            if (!openVoucher) return null;
+            const refreshed = nextRedemptions.find((r) => r.id === openVoucher.id);
+            if (refreshed && refreshed.status !== 'unlocked') {
+              showToast('Reward redeemed! Your stamp card is ready for a fresh start.', 'success');
+              return null;
+            }
+            return openVoucher;
+          });
         }
       } catch {
         // ignore transient errors
@@ -71,7 +81,7 @@ export default function LoyaltyPage() {
     return () => {
       cancelled = true;
     };
-  }, [profile, getToken, loyalty?.updatedAt]);
+  }, [profile, getToken, loyalty?.updatedAt, showToast]);
 
   const handleRotateQr = async () => {
     setRotating(true);

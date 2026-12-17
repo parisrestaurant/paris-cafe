@@ -257,7 +257,9 @@ export default function StaffLoyaltyDeskPage() {
       if (!res.ok) throw new Error(data.error || 'Redemption failed');
 
       showToast(
-        `Redeemed ${data.redemption.rewardItemName} for ${data.redemption.customerName}!`,
+        data.stampReset
+          ? `Redeemed ${data.redemption.rewardItemName} for ${data.redemption.customerName} — stamp card reset to 0!`
+          : `Redeemed ${data.redemption.rewardItemName} for ${data.redemption.customerName}!`,
         'success'
       );
       setRedeemCodeInput('');
@@ -273,14 +275,21 @@ export default function StaffLoyaltyDeskPage() {
             }
           : prev
       );
-      setFoundLoyalty((prev) =>
-        prev
-          ? {
-              ...prev,
-              lifetimeRedemptions: prev.lifetimeRedemptions + 1,
-            }
-          : prev
-      );
+      if (data.account) {
+        setFoundLoyalty(data.account);
+      } else {
+        setFoundLoyalty((prev) =>
+          prev
+            ? {
+                ...prev,
+                lifetimeRedemptions: prev.lifetimeRedemptions + 1,
+                ...(data.stampReset
+                  ? { currentCycleStamps: 0, cycleRewardUnlocked: false }
+                  : {}),
+              }
+            : prev
+        );
+      }
       setStaffSummary((prev) =>
         prev
           ? {

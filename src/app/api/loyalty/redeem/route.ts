@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getAdminDb } from '@/lib/firebase/admin';
 import { AuthError, handleApiError, requireRole, writeAuditLog } from '@/lib/server/auth';
+import { addNotificationInTx } from '@/lib/server/notifications';
+import { generateShortCode } from '@/lib/utils';
 import { LoyaltyAccount, RewardRedemption } from '@/types';
 
 const RedeemSchema = z.object({
@@ -19,7 +21,8 @@ export async function POST(request: NextRequest) {
 
     const rawCode = parsed.data.redemptionCode.trim().replace(/^PARIS-REDEEM:/, '');
     const db = getAdminDb();
-    const now = new Date().toISOString();
+    const nowDate = new Date();
+    const now = nowDate.toISOString();
 
     const querySnap = await db
       .collection('reward_redemptions')
@@ -33,7 +36,7 @@ export async function POST(request: NextRequest) {
 
     const redemptionDoc = querySnap.docs[0];
 
-    const updated = await db.runTransaction(async (tx) => {
+    const result = await db.runTransaction(async (tx) => {
       const snap = await tx.get(redemptionDoc.ref);
       if (!snap.exists) {
         throw new AuthError('Reward record missing.', 404);
@@ -49,13 +52,28 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      if (redemption.status === 'expired' || new Date(redemption.expiresAt) < new Date(now)) {
+      if (redemption.status === 'expired' || new Date(redemption.expiresAt) < nowDate) {
         tx.update(redemptionDoc.ref, { status: 'expired' });
         throw new AuthError('This reward voucher has expired.', 400);
       }
 
       const loyaltyRef = db.collection('loyalty_accounts').doc(redemption.userId);
-      const loyaltySnap = await tx.get(loyaltyRef);
+      const [loyaltySnap, unlockedSnap] = await Promise.all([
+        tx.get(loyaltyRef),
+        tx.get(
+          db
+            .collection('reward_redemptions')
+            .where('userId', '==', redemption.userId)
+            .where('status', '==', 'unlocked')
+        ),
+      ]);
+
+      const remainingOtherUnlocked = unlockedSnap.docs.filter((doc) => {
+        if (doc.id === redemptionDoc.id) return false;
+        const other = doc.data() as RewardRedemption;
+        return !other.expiresAt || new Date(other.expiresAt) >= nowDate;
+      });
+      const isLastUnlockedVoucher = remainingOtherUnlocked.length === 0;
 
       tx.update(redemptionDoc.ref, {
         status: 'redeemed',
@@ -64,20 +82,60 @@ export async function POST(request: NextRequest) {
         redeemedByStaffName: ctx.user.displayName,
       });
 
+      let updatedAccount: LoyaltyAccount | null = null;
       if (loyaltySnap.exists) {
         const account = loyaltySnap.data() as LoyaltyAccount;
-        tx.update(loyaltyRef, {
+        const nextQrToken = isLastUnlockedVoucher
+          ? generateShortCode('PC-QR', 12)
+          : account.qrToken;
+        updatedAccount = {
+          ...account,
           lifetimeRedemptions: (account.lifetimeRedemptions || 0) + 1,
+          ...(isLastUnlockedVoucher
+            ? {
+                currentCycleStamps: 0,
+                cycleRewardUnlocked: false,
+                qrToken: nextQrToken,
+                qrTokenUpdatedAt: now,
+              }
+            : {}),
+          updatedAt: now,
+        };
+        tx.update(loyaltyRef, {
+          lifetimeRedemptions: updatedAccount.lifetimeRedemptions,
+          ...(isLastUnlockedVoucher
+            ? {
+                currentCycleStamps: 0,
+                cycleRewardUnlocked: false,
+                qrToken: updatedAccount.qrToken,
+                qrTokenUpdatedAt: now,
+              }
+            : {}),
           updatedAt: now,
         });
       }
 
+      addNotificationInTx(tx, {
+        userId: redemption.userId,
+        type: 'reward_unlocked',
+        title: `Redeemed: ${redemption.rewardItemName}`,
+        message: isLastUnlockedVoucher
+          ? 'Your reward has been redeemed! A fresh stamp card is ready for your next visits.'
+          : 'Enjoy your reward! Collect more stamps or redeem remaining vouchers anytime.',
+        href: '/loyalty',
+        createdAt: now,
+      });
+
       return {
-        ...redemption,
-        status: 'redeemed' as const,
-        redeemedAt: now,
-        redeemedByStaffId: ctx.uid,
-        redeemedByStaffName: ctx.user.displayName,
+        redemption: {
+          ...redemption,
+          status: 'redeemed' as const,
+          redeemedAt: now,
+          redeemedByStaffId: ctx.uid,
+          redeemedByStaffName: ctx.user.displayName,
+        },
+        account: updatedAccount,
+        stampReset: isLastUnlockedVoucher,
       };
     });
 
@@ -87,11 +145,13 @@ export async function POST(request: NextRequest) {
       actorRole: ctx.user.role,
       action: 'reward_redeemed',
       targetType: 'reward_redemptions',
-      targetId: updated.id,
-      details: `Redeemed ${updated.redemptionCode} (${updated.rewardItemName}) for ${updated.customerName}`,
+      targetId: result.redemption.id,
+      details: `Redeemed ${result.redemption.redemptionCode} (${result.redemption.rewardItemName}) for ${result.redemption.customerName}${
+        result.stampReset ? ' [last voucher redeemed — stamp card reset to 0]' : ''
+      }`,
     });
 
-    return NextResponse.json({ redemption: updated });
+    return NextResponse.json(result);
   } catch (err) {
     return handleApiError(err);
   }
