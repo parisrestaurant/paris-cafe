@@ -18,6 +18,7 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/Toast';
 import { BrandMark } from '@/components/BrandMark';
+import { SkeletonBox } from '@/components/PageSkeletons';
 import { CafeTable } from '@/types';
 
 export function TablesAdminTab() {
@@ -375,8 +376,17 @@ export function TablesAdminTab() {
 
       {/* Table QR Grid */}
       {loading ? (
-        <div className="rounded-3xl border border-[#8C5214]/20 bg-[#FCF5EB] p-8 text-center text-sm text-[#6A4B42]">
-          Loading cafe tables...
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {[0, 1, 2].map((i) => (
+            <div
+              key={i}
+              className="rounded-2xl border border-[#8C5214]/20 bg-[#FCF5EB] p-4 space-y-3"
+            >
+              <SkeletonBox className="h-5 w-32" />
+              <SkeletonBox className="h-36 w-full rounded-xl" />
+              <SkeletonBox className="h-9 w-full rounded-full" />
+            </div>
+          ))}
         </div>
       ) : tables.length === 0 ? (
         <div className="rounded-3xl border border-[#8C5214]/20 bg-[#FCF5EB] p-10 text-center space-y-2">

@@ -20,6 +20,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useCatalog } from '@/context/CatalogContext';
 import { LoyaltyAccount, RewardRedemption, UserProfile } from '@/types';
 import { useToast } from '@/components/Toast';
+import { AuthGateCard, StaffDeskSkeleton } from '@/components/PageSkeletons';
 import { formatDateTimeIST } from '@/lib/timezone';
 
 interface CustomerDailyStats {
@@ -40,7 +41,7 @@ interface StaffShiftSummary {
 }
 
 export default function StaffLoyaltyDeskPage() {
-  const { profile, loading, authError, signInWithGoogle, getToken } = useAuth();
+  const { profile, loading, getToken } = useAuth();
   const { settings } = useCatalog();
   const { showToast } = useToast();
 
@@ -291,40 +292,16 @@ export default function StaffLoyaltyDeskPage() {
   };
 
   if (loading) {
-    return (
-      <div className="mx-auto max-w-4xl px-4 py-14 text-center text-sm text-[#6A4B42]">
-        Loading Staff Loyalty Desk...
-      </div>
-    );
+    return <StaffDeskSkeleton />;
   }
 
   if (!profile) {
     return (
-      <div className="mx-auto max-w-xl px-4 py-16 text-center space-y-4">
-        <QrCode className="w-10 h-10 text-[#8C5214] mx-auto" />
-        <h1 className="font-display text-4xl font-semibold text-[#2B0E12]">
-          Staff Loyalty Verification Desk
-        </h1>
-        <p className="text-sm text-[#6A4B42]">
-          Sign in with an authorized Cafe Staff or Admin account to issue stamps and validate rewards.
-        </p>
-        {authError && (
-          <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-800">
-            {authError}
-          </p>
-        )}
-        <button
-          type="button"
-          onClick={() =>
-            signInWithGoogle().catch((e) =>
-              showToast(e instanceof Error ? e.message : 'Sign-in failed', 'error')
-            )
-          }
-          className="rounded-full bg-[#45030D] px-6 py-3 text-sm font-semibold text-[#FCF5EB]"
-        >
-          Sign In with Google
-        </button>
-      </div>
+      <AuthGateCard
+        icon={<QrCode className="w-10 h-10 text-[#8C5214]" />}
+        title="Staff Loyalty Verification Desk"
+        subtitle="Sign in with an authorized Cafe Staff or Admin account to issue stamps and validate rewards."
+      />
     );
   }
 

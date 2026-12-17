@@ -19,7 +19,7 @@ import { CafeOrder, OrderStatus } from '@/types';
 import { formatINR, getOrderCancellationSummary } from '@/lib/utils';
 import { formatDateTimeIST, formatTimeIST } from '@/lib/timezone';
 import { VegBadge } from '@/components/MenuItemCard';
-import { useToast } from '@/components/Toast';
+import { AuthGateCard, OrderDetailSkeleton } from '@/components/PageSkeletons';
 
 const STEPS: Array<{ status: OrderStatus; label: string; desc: string }> = [
   { status: 'Received', label: 'Order Received', desc: 'Sent to Paris Cafe kitchen' },
@@ -35,9 +35,8 @@ function OrderDetailContent({
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
-  const { profile, loading: authLoading, authError, signInWithGoogle, getToken } = useAuth();
+  const { profile, loading: authLoading, getToken } = useAuth();
   const { settings } = useCatalog();
-  const { showToast } = useToast();
   const [order, setOrder] = useState<CafeOrder | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -106,39 +105,16 @@ function OrderDetailContent({
   }, [id, profile, getToken]);
 
   if (authLoading || (profile && loading)) {
-    return (
-      <div className="mx-auto max-w-3xl px-4 py-14 text-center text-sm text-[#6A4B42]">
-        Loading live order status...
-      </div>
-    );
+    return <OrderDetailSkeleton />;
   }
 
   if (!profile) {
     return (
-      <div className="mx-auto max-w-xl px-4 py-16 text-center space-y-4">
-        <h1 className="font-display text-3xl font-semibold text-[#2B0E12]">
-          Sign In to View Order
-        </h1>
-        <p className="text-sm text-[#6A4B42]">
-          Sign in with the Google account used for this order to track live kitchen updates.
-        </p>
-        {authError && (
-          <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-800">
-            {authError}
-          </p>
-        )}
-        <button
-          type="button"
-          onClick={() =>
-            signInWithGoogle().catch((e) =>
-              showToast(e instanceof Error ? e.message : 'Sign-in failed', 'error')
-            )
-          }
-          className="rounded-full bg-[#45030D] px-6 py-3 text-sm font-semibold text-[#FCF5EB]"
-        >
-          Sign In with Google
-        </button>
-      </div>
+      <AuthGateCard
+        icon={<Clock className="w-10 h-10 text-[#45030D]" />}
+        title="Sign In to View Order"
+        subtitle="Sign in with the Google account used for this order to track live kitchen updates."
+      />
     );
   }
 
@@ -425,13 +401,7 @@ export default function OrderDetailPage({
   params: Promise<{ id: string }>;
 }) {
   return (
-    <Suspense
-      fallback={
-        <div className="mx-auto max-w-3xl px-4 py-14 text-center text-sm text-[#6A4B42]">
-          Loading order details...
-        </div>
-      }
-    >
+    <Suspense fallback={<OrderDetailSkeleton />}>
       <OrderDetailContent params={params} />
     </Suspense>
   );

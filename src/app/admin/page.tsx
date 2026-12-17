@@ -15,9 +15,9 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useCatalog } from '@/context/CatalogContext';
-import { useToast } from '@/components/Toast';
 import { BrandMark } from '@/components/BrandMark';
 import { PoweredByAurex } from '@/components/PoweredByAurex';
+import { AdminDashboardSkeleton, AuthGateCard } from '@/components/PageSkeletons';
 import { OverviewTab } from '@/components/admin/OverviewTab';
 import { MenuAdminTab } from '@/components/admin/MenuAdminTab';
 import { OrdersAdminTab } from '@/components/admin/OrdersAdminTab';
@@ -37,48 +37,24 @@ type AdminTab =
   | 'about';
 
 export default function AdminDashboardPage() {
-  const { profile, loading, authError, signInWithGoogle } = useAuth();
-  const { settings } = useCatalog();
-  const { showToast } = useToast();
+  const { profile, loading } = useAuth();
+  const { settings, loading: catalogLoading } = useCatalog();
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
 
   const isAdmin = profile && ['super_admin', 'admin'].includes(profile.role);
 
-  if (loading) {
-    return (
-      <div className="mx-auto max-w-6xl px-4 py-14 text-center text-sm text-[#6A4B42]">
-        Loading Paris Cafe Admin Control Center...
-      </div>
-    );
+  if (loading || catalogLoading) {
+    return <AdminDashboardSkeleton />;
   }
 
   if (!profile) {
     return (
-      <div className="mx-auto max-w-xl px-4 py-16 text-center space-y-4">
-        <ShieldCheck className="w-10 h-10 text-[#45030D] mx-auto" />
-        <h1 className="font-display text-4xl font-semibold text-[#2B0E12]">
-          Paris Cafe Admin Portal
-        </h1>
-        <p className="text-sm text-[#6A4B42]">
-          Sign in with an authorized Administrator or Super Admin Google account.
-        </p>
-        {authError && (
-          <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-800">
-            {authError}
-          </p>
-        )}
-        <button
-          type="button"
-          onClick={() =>
-            signInWithGoogle().catch((e) =>
-              showToast(e instanceof Error ? e.message : 'Sign-in failed', 'error')
-            )
-          }
-          className="rounded-full bg-[#2B0E12] px-7 py-3 text-sm font-semibold text-[#FCF5EB]"
-        >
-          Sign In with Google
-        </button>
-      </div>
+      <AuthGateCard
+        icon={<ShieldCheck className="w-10 h-10 text-[#45030D]" />}
+        title="Paris Cafe Admin Portal"
+        subtitle="Sign in with an authorized Administrator or Super Admin Google account."
+        darkButton
+      />
     );
   }
 

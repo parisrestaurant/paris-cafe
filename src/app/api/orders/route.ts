@@ -19,6 +19,7 @@ import {
   SelectedCustomization,
 } from '@/types';
 import { generateShortCode } from '@/lib/utils';
+import { getPetpoojaConfig, pushOrderToPetpooja } from '@/lib/server/petpooja';
 
 const OrderItemInputSchema = z.object({
   menuItemId: z.string().min(1),
@@ -121,6 +122,7 @@ export async function POST(request: NextRequest) {
     }
 
     const now = new Date().toISOString();
+    const menuItemMap = new Map<string, MenuItem>();
 
     const createdOrder = await db.runTransaction(async (tx) => {
       const settingsSnap = await tx.get(db.collection('cafe_settings').doc('main'));
@@ -148,6 +150,7 @@ export async function POST(request: NextRequest) {
           throw new AuthError('One or more selected menu items could not be found.', 400);
         }
         const menuItem = snap.data() as MenuItem;
+        menuItemMap.set(menuItem.id, menuItem);
         if (!menuItem.isAvailable || menuItem.isSoldOut) {
           throw new AuthError(
             `${menuItem.name} is currently unavailable or sold out.`,
@@ -253,6 +256,9 @@ export async function POST(request: NextRequest) {
         tableVerifiedByQr = true;
       }
 
+      const posMode = settings.posMode || 'native';
+      const initialSyncStatus = posMode === 'petpooja' ? 'pending' : 'not_applicable';
+
       const order: CafeOrder = {
         id: orderRef.id,
         orderNumber,
@@ -273,6 +279,8 @@ export async function POST(request: NextRequest) {
         packagingChargeAmount,
         totalAmount,
         status: initialStatus,
+        posMode,
+        petpoojaSyncStatus: initialSyncStatus,
         idempotencyKey: payload.idempotencyKey,
         statusHistory: [
           {
@@ -299,6 +307,8 @@ export async function POST(request: NextRequest) {
         notes: order.notes,
         items: lineItems,
         status: initialStatus,
+        posMode,
+        petpoojaSyncStatus: initialSyncStatus,
         createdAt: now,
         updatedAt: now,
         acceptedAt: initialStatus === 'Accepted' ? now : undefined,
@@ -335,6 +345,41 @@ export async function POST(request: NextRequest) {
       return order;
     });
 
+    let finalOrder = createdOrder;
+
+    // Push order to Petpooja middleware when POS mode is set to 'petpooja'
+    if (createdOrder.posMode === 'petpooja') {
+      const ppConfig = await getPetpoojaConfig();
+      const pushRes = await pushOrderToPetpooja(createdOrder, ppConfig, menuItemMap);
+      const syncNow = new Date().toISOString();
+
+      const syncPatch = {
+        petpoojaSyncStatus: pushRes.ok ? ('synced' as const) : ('failed' as const),
+        ...(pushRes.petpoojaOrderId ? { petpoojaOrderId: pushRes.petpoojaOrderId } : {}),
+        ...(pushRes.ok ? { petpoojaSyncedAt: syncNow } : { petpoojaSyncError: pushRes.error || 'Sync failed' }),
+        updatedAt: syncNow,
+      };
+
+      await Promise.all([
+        db.collection('orders').doc(createdOrder.id).set(syncPatch, { merge: true }),
+        db.collection('kot_tickets').doc(createdOrder.id).set(syncPatch, { merge: true }),
+      ]);
+
+      finalOrder = { ...createdOrder, ...syncPatch };
+
+      await writeAuditLog({
+        actorUid: ctx.uid,
+        actorName: ctx.user.displayName,
+        actorRole: ctx.user.role,
+        action: pushRes.ok ? 'petpooja_order_pushed' : 'petpooja_order_failed',
+        targetType: 'orders',
+        targetId: createdOrder.id,
+        details: pushRes.ok
+          ? `Pushed ${createdOrder.orderNumber} to Petpooja (${pushRes.petpoojaOrderId})`
+          : `Petpooja push failed for ${createdOrder.orderNumber}: ${pushRes.error}`,
+      });
+    }
+
     await writeAuditLog({
       actorUid: ctx.uid,
       actorName: ctx.user.displayName,
@@ -342,10 +387,12 @@ export async function POST(request: NextRequest) {
       action: 'order_created',
       targetType: 'orders',
       targetId: createdOrder.id,
-      details: `Order ${createdOrder.orderNumber} placed for ₹${createdOrder.totalAmount}`,
+      details: `Order ${createdOrder.orderNumber} placed for ₹${createdOrder.totalAmount} [${
+        createdOrder.posMode || 'native'
+      }]`,
     });
 
-    return NextResponse.json({ order: createdOrder }, { status: 201 });
+    return NextResponse.json({ order: finalOrder }, { status: 201 });
   } catch (err) {
     return handleApiError(err);
   }

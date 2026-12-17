@@ -9,7 +9,7 @@ import { getClientDb } from '@/lib/firebase/client';
 import { CafeOrder, OrderStatus } from '@/types';
 import { formatINR, getOrderCancellationSummary } from '@/lib/utils';
 import { formatDateTimeIST } from '@/lib/timezone';
-import { useToast } from '@/components/Toast';
+import { AuthGateCard, OrdersPageSkeleton } from '@/components/PageSkeletons';
 
 const STATUS_STYLE: Record<OrderStatus, string> = {
   Received: 'bg-amber-100 text-amber-900 border-amber-200',
@@ -21,8 +21,7 @@ const STATUS_STYLE: Record<OrderStatus, string> = {
 };
 
 export default function OrdersPage() {
-  const { profile, loading, authError, signInWithGoogle, getToken } = useAuth();
-  const { showToast } = useToast();
+  const { profile, loading, getToken } = useAuth();
   const [orders, setOrders] = useState<CafeOrder[]>([]);
   const [fetching, setFetching] = useState(true);
 
@@ -93,40 +92,17 @@ export default function OrdersPage() {
   }, [profile, getToken]);
 
   if (loading || (profile && fetching)) {
-    return (
-      <div className="mx-auto max-w-4xl px-4 py-14 text-center text-sm text-[#6A4B42]">
-        Loading your Paris Cafe orders...
-      </div>
-    );
+    return <OrdersPageSkeleton />;
   }
 
   if (!profile) {
     return (
-      <div className="mx-auto max-w-xl px-4 py-16 text-center space-y-4">
-        <ClipboardList className="w-10 h-10 text-[#45030D] mx-auto" />
-        <h1 className="font-display text-4xl font-semibold text-[#2B0E12]">
-          Track Your Orders
-        </h1>
-        <p className="text-sm text-[#6A4B42]">
-          Sign in with the Google account you used to place your order to see live kitchen progress.
-        </p>
-        {authError && (
-          <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-800">
-            {authError}
-          </p>
-        )}
-        <button
-          type="button"
-          onClick={() =>
-            signInWithGoogle().catch((e) =>
-              showToast(e instanceof Error ? e.message : 'Sign-in failed', 'error')
-            )
-          }
-          className="rounded-full bg-[#45030D] px-6 py-3 text-sm font-semibold text-[#FCF5EB]"
-        >
-          Continue with Google
-        </button>
-      </div>
+      <AuthGateCard
+        icon={<ClipboardList className="w-10 h-10 text-[#45030D]" />}
+        title="Track Your Orders"
+        subtitle="Sign in with the Google account you used to place your order to see live kitchen progress."
+        buttonLabel="Continue with Google"
+      />
     );
   }
 

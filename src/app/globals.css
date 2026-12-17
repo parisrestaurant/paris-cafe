@@ -55,6 +55,37 @@ body {
   font-family: var(--font-cormorant), Georgia, serif;
 }
 
+@keyframes paris-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.skeleton-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    rgba(234, 208, 174, 0.55) 25%,
+    rgba(252, 245, 235, 0.85) 50%,
+    rgba(234, 208, 174, 0.55) 75%
+  );
+  background-size: 200% 100%;
+  animation: paris-shimmer 1.5s ease-in-out infinite;
+}
+
+.skeleton-shimmer-dark {
+  background-image: linear-gradient(
+    90deg,
+    rgba(252, 245, 235, 0.14) 25%,
+    rgba(252, 245, 235, 0.28) 50%,
+    rgba(252, 245, 235, 0.14) 75%
+  );
+  background-size: 200% 100%;
+  animation: paris-shimmer 1.5s ease-in-out infinite;
+}
+
 .arch-frame {
   border-top-left-radius: 9999px;
   border-top-right-radius: 9999px;

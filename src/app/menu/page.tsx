@@ -9,13 +9,14 @@ import { useCart } from '@/context/CartContext';
 import { MenuItem } from '@/types';
 import { MenuItemCard } from '@/components/MenuItemCard';
 import { CustomizationModal } from '@/components/CustomizationModal';
+import { MenuPageSkeleton } from '@/components/PageSkeletons';
 import { formatINR } from '@/lib/utils';
 
 function MenuContent() {
   const searchParams = useSearchParams();
   const initialCat = searchParams.get('category') || 'all';
 
-  const { settings, categories, items } = useCatalog();
+  const { settings, categories, items, loading: catalogLoading } = useCatalog();
   const { totalItems, subtotal } = useCart();
 
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCat);
@@ -47,6 +48,15 @@ function MenuContent() {
       return true;
     });
   }, [items, selectedCategory, dietFilter, searchQuery]);
+
+  if (catalogLoading) {
+    return (
+      <MenuPageSkeleton
+        categoryCount={Math.max(5, activeCategories.length || 6)}
+        cardCount={Math.min(6, Math.max(4, items.length || 6))}
+      />
+    );
+  }
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-4 sm:py-8 sm:px-6 lg:px-8 space-y-4 sm:space-y-8 pb-32">
@@ -242,13 +252,7 @@ function MenuContent() {
 
 export default function MenuPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="mx-auto max-w-7xl px-4 py-12 text-sm text-[#6A4B42]">
-          Loading Paris Cafe menu...
-        </div>
-      }
-    >
+    <Suspense fallback={<MenuPageSkeleton />}>
       <MenuContent />
     </Suspense>
   );

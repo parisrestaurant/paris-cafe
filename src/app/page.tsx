@@ -18,11 +18,16 @@ import { useCatalog } from '@/context/CatalogContext';
 import { MenuItem } from '@/types';
 import { MenuItemCard } from '@/components/MenuItemCard';
 import { CustomizationModal } from '@/components/CustomizationModal';
+import { HomePageSkeleton } from '@/components/PageSkeletons';
 
 export default function HomePage() {
   const { profile, loyalty } = useAuth();
-  const { settings, items } = useCatalog();
+  const { settings, items, loading: catalogLoading } = useCatalog();
   const [customizeItem, setCustomizeItem] = useState<MenuItem | null>(null);
+
+  if (catalogLoading) {
+    return <HomePageSkeleton cardCount={Math.min(6, Math.max(4, items.length))} />;
+  }
 
   const specials = items.filter((i) => i.isSpecial && i.isAvailable).slice(0, 3);
   const featured = items.filter((i) => i.isFeatured).slice(0, 6);

@@ -6,6 +6,7 @@ import { useCatalog } from '@/context/CatalogContext';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/Toast';
 import { CafeOffer, CafeSettings } from '@/types';
+import { PetpoojaIntegrationCard } from './PetpoojaIntegrationCard';
 
 export function SettingsAdminTab() {
   const { settings, refreshCatalog } = useCatalog();
@@ -90,7 +91,9 @@ export function SettingsAdminTab() {
   };
 
   return (
-    <form onSubmit={handleSave} className="space-y-6">
+    <div className="space-y-6">
+      <PetpoojaIntegrationCard />
+      <form onSubmit={handleSave} className="space-y-6">
       {/* Branding & Hero Content */}
       <section className="rounded-3xl border border-[#8C5214]/20 bg-[#FCF5EB] p-6 space-y-4">
         <h2 className="font-display text-2xl font-semibold text-[#2B0E12]">
@@ -474,5 +477,6 @@ export function SettingsAdminTab() {
         </button>
       </div>
     </form>
+    </div>
   );
 }

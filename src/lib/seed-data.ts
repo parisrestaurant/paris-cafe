@@ -32,6 +32,7 @@ export const DEFAULT_CAFE_SETTINGS: CafeSettings = {
   serviceChargePercentage: 0,
   packagingChargeFlat: 0,
 
+  posMode: 'native',
   kotSoundEnabled: true,
   kotAutoAccept: false,
 

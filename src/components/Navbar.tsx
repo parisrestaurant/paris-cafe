@@ -18,6 +18,8 @@ import {
   Star,
   Home,
   ChevronRight,
+  Loader2,
+  RefreshCw,
 } from 'lucide-react';
 import { BrandMark } from './BrandMark';
 import { UserAvatar } from './UserAvatar';
@@ -29,11 +31,23 @@ import { useToast } from './Toast';
 
 export function Navbar() {
   const pathname = usePathname();
-  const { profile, latestOrder, signInWithGoogle, signOut, loading } = useAuth();
+  const {
+    firebaseUser,
+    profile,
+    latestOrder,
+    signInWithGoogle,
+    retrySync,
+    signOut,
+    loading,
+    signingIn,
+    syncingProfile,
+  } = useAuth();
   const { totalItems } = useCart();
   const { settings } = useCatalog();
   const { showToast } = useToast();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const authBusy = signingIn || syncingProfile;
 
   const isKitchenOrAdmin =
     profile && ['super_admin', 'admin', 'kitchen_staff'].includes(profile.role);
@@ -43,8 +57,19 @@ export function Navbar() {
 
   const handleLogin = async () => {
     try {
-      await signInWithGoogle();
-      showToast('Signed in to Paris Cafe', 'success');
+      if (firebaseUser && !profile) {
+        const synced = await retrySync();
+        if (synced) {
+          showToast('Signed in to Paris Cafe', 'success');
+        }
+        return;
+      }
+      const synced = await signInWithGoogle();
+      if (synced) {
+        showToast('Signed in to Paris Cafe', 'success');
+      } else {
+        showToast('Continuing with Google Sign-In...', 'info');
+      }
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Sign-in cancelled', 'error');
     }
@@ -155,65 +180,90 @@ export function Navbar() {
               )}
             </Link>
 
-            {!loading &&
-              (profile ? (
-                <div className="hidden sm:flex items-center gap-1.5 rounded-full border border-[#8C5214]/20 bg-[#FCF5EB] pl-2.5 pr-1.5 py-1">
-                  <Link
-                    href="/profile"
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#2B0E12] hover:text-[#45030D] min-w-0"
-                    title="Open User Profile & Order Status"
-                  >
-                    <UserAvatar
-                      src={profile.photoURL}
-                      name={profile.displayName}
-                      className="h-6 w-6 rounded-full"
-                      textClassName="text-[10px]"
-                    />
-                    <span className="max-w-[100px] truncate">{profile.displayName}</span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap ${
-                        latestOrder
-                          ? latestOrder.status === 'Cancelled'
-                            ? 'bg-red-100 text-red-800'
-                            : latestOrder.status === 'Ready'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-[#45030D]/12 text-[#45030D]'
-                          : profile.status === 'active'
+            {loading || (firebaseUser && syncingProfile && !profile) ? (
+              <div
+                aria-label="Loading account"
+                className="skeleton-shimmer inline-flex h-9 w-24 items-center justify-center rounded-full px-3"
+              >
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#45030D]" />
+              </div>
+            ) : profile ? (
+              <div className="hidden sm:flex items-center gap-1.5 rounded-full border border-[#8C5214]/20 bg-[#FCF5EB] pl-2.5 pr-1.5 py-1">
+                <Link
+                  href="/profile"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#2B0E12] hover:text-[#45030D] min-w-0"
+                  title="Open User Profile & Order Status"
+                >
+                  <UserAvatar
+                    src={profile.photoURL}
+                    name={profile.displayName}
+                    className="h-6 w-6 rounded-full"
+                    textClassName="text-[10px]"
+                  />
+                  <span className="max-w-[100px] truncate">{profile.displayName}</span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap ${
+                      latestOrder
+                        ? latestOrder.status === 'Cancelled'
+                          ? 'bg-red-100 text-red-800'
+                          : latestOrder.status === 'Ready'
                           ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-red-100 text-red-800'
-                      }`}
-                    >
-                      {latestOrder
-                        ? `${latestOrder.status}${
-                            getOrderCancellationSummary(latestOrder).hasPartialCancellation
-                              ? ' · Edited'
-                              : ''
-                          }`
+                          : 'bg-[#45030D]/12 text-[#45030D]'
                         : profile.status === 'active'
-                        ? 'Active'
-                        : 'Suspended'}
-                    </span>
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => signOut()}
-                    className="rounded-full p-1.5 text-[#6A4B42] hover:bg-[#F5DFC2] hover:text-[#2B0E12]"
-                    title="Sign out"
-                    aria-label="Sign out"
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-red-100 text-red-800'
+                    }`}
                   >
-                    <LogOut className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ) : (
+                    {latestOrder
+                      ? `${latestOrder.status}${
+                          getOrderCancellationSummary(latestOrder).hasPartialCancellation
+                            ? ' · Edited'
+                            : ''
+                        }`
+                      : profile.status === 'active'
+                      ? 'Active'
+                      : 'Suspended'}
+                  </span>
+                </Link>
                 <button
                   type="button"
-                  onClick={handleLogin}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-[#45030D] px-3 sm:px-4 py-2 text-xs font-semibold text-[#FCF5EB] hover:bg-[#320209] transition-colors"
+                  onClick={() => signOut()}
+                  className="rounded-full p-1.5 text-[#6A4B42] hover:bg-[#F5DFC2] hover:text-[#2B0E12]"
+                  title="Sign out"
+                  aria-label="Sign out"
                 >
-                  <UserCircle2 className="w-4 h-4 shrink-0" />
-                  <span>Sign In</span>
+                  <LogOut className="w-3.5 h-3.5" />
                 </button>
-              ))}
+              </div>
+            ) : firebaseUser ? (
+              <button
+                type="button"
+                disabled={authBusy}
+                onClick={handleLogin}
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-amber-400 bg-amber-100 px-3 sm:px-4 py-2 text-xs font-semibold text-amber-950 hover:bg-amber-200 disabled:opacity-60 transition-colors"
+              >
+                {authBusy ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                ) : (
+                  <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span>Finish Sign-In</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={authBusy}
+                onClick={handleLogin}
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-[#45030D] px-3 sm:px-4 py-2 text-xs font-semibold text-[#FCF5EB] hover:bg-[#320209] disabled:opacity-60 transition-colors"
+              >
+                {authBusy ? (
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                ) : (
+                  <UserCircle2 className="w-4 h-4 shrink-0" />
+                )}
+                <span>{authBusy ? 'Signing in...' : 'Sign In'}</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -329,7 +379,12 @@ export function Navbar() {
             </div>
 
             <div className="mt-4 pt-3.5 border-t border-[#8C5214]/15 space-y-2.5">
-              {profile ? (
+              {loading || (firebaseUser && syncingProfile && !profile) ? (
+                <div className="flex items-center justify-center gap-2 rounded-xl border border-[#8C5214]/15 bg-[#F5DFC2]/55 p-3 text-xs font-medium text-[#6A4B42]">
+                  <Loader2 className="w-4 h-4 animate-spin text-[#45030D]" />
+                  Syncing account...
+                </div>
+              ) : profile ? (
                 <>
                   <Link
                     href="/profile"
@@ -393,17 +448,51 @@ export function Navbar() {
                     Sign Out
                   </button>
                 </>
+              ) : firebaseUser ? (
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    disabled={authBusy}
+                    onClick={() => {
+                      handleLogin();
+                    }}
+                    className="w-full inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-[#45030D] py-2.5 text-xs font-semibold text-[#FCF5EB] hover:bg-[#320209] disabled:opacity-60"
+                  >
+                    {authBusy ? (
+                      <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                    ) : (
+                      <RefreshCw className="w-4 h-4 shrink-0" />
+                    )}
+                    {authBusy ? 'Syncing...' : 'Finish Sign-In'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      signOut();
+                      setMobileMenuOpen(false);
+                    }}
+                    className="w-full inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-[#8C5214]/25 px-3 py-2 text-xs font-semibold text-[#2B0E12] hover:bg-[#F5DFC2]"
+                  >
+                    <LogOut className="w-3.5 h-3.5 shrink-0" />
+                    Sign Out
+                  </button>
+                </div>
               ) : (
                 <button
                   type="button"
+                  disabled={authBusy}
                   onClick={() => {
                     handleLogin();
                     setMobileMenuOpen(false);
                   }}
-                  className="w-full inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-[#45030D] py-2.5 text-xs font-semibold text-[#FCF5EB] hover:bg-[#320209]"
+                  className="w-full inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-[#45030D] py-2.5 text-xs font-semibold text-[#FCF5EB] hover:bg-[#320209] disabled:opacity-60"
                 >
-                  <UserCircle2 className="w-4 h-4 shrink-0" />
-                  Sign In
+                  {authBusy ? (
+                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                  ) : (
+                    <UserCircle2 className="w-4 h-4 shrink-0" />
+                  )}
+                  {authBusy ? 'Signing in...' : 'Sign In'}
                 </button>
               )}
             </div>

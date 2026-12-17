@@ -517,6 +517,43 @@ export function MenuAdminTab() {
               </div>
             </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-2xl border border-[#8C5214]/15 bg-[#F5DFC2]/35 p-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-[#8C5214] mb-1">
+                  Petpooja Item ID (Optional POS Mapping)
+                </label>
+                <input
+                  type="text"
+                  value={editingItem.petpoojaItemId || ''}
+                  onChange={(e) =>
+                    setEditingItem({
+                      ...editingItem,
+                      petpoojaItemId: e.target.value,
+                    })
+                  }
+                  placeholder="e.g. 104258"
+                  className="w-full rounded-xl border border-[#8C5214]/25 bg-white px-3 py-2 text-xs font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#8C5214] mb-1">
+                  Petpooja Variation ID (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={editingItem.petpoojaVariationId || ''}
+                  onChange={(e) =>
+                    setEditingItem({
+                      ...editingItem,
+                      petpoojaVariationId: e.target.value,
+                    })
+                  }
+                  placeholder="Optional variation ID"
+                  className="w-full rounded-xl border border-[#8C5214]/25 bg-white px-3 py-2 text-xs font-mono"
+                />
+              </div>
+            </div>
+
             <div>
               <label className="block text-xs font-semibold text-[#8C5214] mb-1">
                 Dish Image URL or Upload

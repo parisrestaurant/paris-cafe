@@ -1,7 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getAdminDb } from '@/lib/firebase/admin';
-import { AuthError, handleApiError, requireRole, writeAuditLog } from '@/lib/server/auth';
+import { getAdminAuth, getAdminDb } from '@/lib/firebase/admin';
+import {
+  AuthError,
+  handleApiError,
+  normalizePhoneToE164,
+  requireRole,
+  writeAuditLog,
+} from '@/lib/server/auth';
+import { generateShortCode } from '@/lib/utils';
 import { LoyaltyAccount, RewardRedemption, UserProfile, UserRole } from '@/types';
 
 const UpdateUserSchema = z.object({
@@ -23,23 +30,101 @@ export async function GET(request: NextRequest) {
     await requireRole(request, ['super_admin', 'admin', 'cafe_staff']);
     const db = getAdminDb();
 
-    const [usersSnap, loyaltySnap, redemptionsSnap, staffSnap] = await Promise.all([
+    const [usersSnap, loyaltySnap, redemptionsSnap, staffSnap, authListResult] = await Promise.all([
       db.collection('users').orderBy('createdAt', 'desc').limit(200).get(),
       db.collection('loyalty_accounts').get(),
       db.collection('reward_redemptions').orderBy('unlockedAt', 'desc').limit(100).get(),
       db.collection('staff').get(),
+      getAdminAuth()
+        .listUsers(200)
+        .catch(() => ({ users: [] })),
     ]);
 
     const loyaltyMap = new Map<string, LoyaltyAccount>();
     loyaltySnap.docs.forEach((d) => loyaltyMap.set(d.id, d.data() as LoyaltyAccount));
 
-    const users = usersSnap.docs.map((d) => {
+    const staffMap = new Map<string, UserRole>();
+    staffSnap.docs.forEach((d) => {
+      const s = d.data() as { email?: string; role?: UserRole; isActive?: boolean };
+      if (s.email && s.isActive && s.role) {
+        staffMap.set(s.email.toLowerCase(), s.role);
+      }
+    });
+
+    const userMap = new Map<string, UserProfile>();
+    usersSnap.docs.forEach((d) => {
       const u = d.data() as UserProfile;
-      return {
+      userMap.set(u.uid, u);
+    });
+
+    const defaultAdminEmail = (
+      process.env.NEXT_PUBLIC_DEFAULT_ADMIN_EMAIL || 'admin@pariscafecoorg.in'
+    ).toLowerCase();
+    const now = new Date().toISOString();
+
+    // Backfill any Firebase Authentication user whose Firestore profile wasn't synced yet
+    const missingAuthUsers = authListResult.users.filter(
+      (au) => !userMap.has(au.uid) && Boolean(au.email || au.phoneNumber)
+    );
+    if (missingAuthUsers.length > 0) {
+      await Promise.all(
+        missingAuthUsers.map(async (au) => {
+          const email = (au.email || '').toLowerCase();
+          let role: UserRole = 'customer';
+          if (email && email === defaultAdminEmail) {
+            role = 'super_admin';
+          } else if (email && staffMap.has(email)) {
+            role = staffMap.get(email)!;
+          }
+
+          const createdAt = au.metadata?.creationTime
+            ? new Date(au.metadata.creationTime).toISOString()
+            : now;
+          const phone = au.phoneNumber ? normalizePhoneToE164(au.phoneNumber) : null;
+
+          const profileDoc: UserProfile = {
+            uid: au.uid,
+            email: au.email || '',
+            displayName: au.displayName || au.email?.split('@')[0] || 'Paris Cafe Guest',
+            photoURL: au.photoURL || '',
+            phoneNumber: phone,
+            phoneVerified: Boolean(phone),
+            role,
+            status: au.disabled ? 'suspended' : 'active',
+            createdAt,
+            updatedAt: now,
+          };
+
+          await db.collection('users').doc(au.uid).set(profileDoc, { merge: true });
+          userMap.set(au.uid, profileDoc);
+
+          if (!loyaltyMap.has(au.uid)) {
+            const loyaltyDoc: LoyaltyAccount = {
+              userId: au.uid,
+              customerName: profileDoc.displayName,
+              customerPhone: phone,
+              totalStamps: 0,
+              currentCycleStamps: 0,
+              lifetimeStamps: 0,
+              lifetimeRedemptions: 0,
+              qrToken: generateShortCode('PC-QR', 12),
+              qrTokenUpdatedAt: now,
+              lastClaimAt: null,
+              updatedAt: now,
+            };
+            await db.collection('loyalty_accounts').doc(au.uid).set(loyaltyDoc, { merge: true });
+            loyaltyMap.set(au.uid, loyaltyDoc);
+          }
+        })
+      );
+    }
+
+    const users = Array.from(userMap.values())
+      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
+      .map((u) => ({
         ...u,
         loyalty: loyaltyMap.get(u.uid) || null,
-      };
-    });
+      }));
 
     const redemptions = redemptionsSnap.docs.map((d) => d.data() as RewardRedemption);
     const staffDirectory = staffSnap.docs.map((d) => d.data());

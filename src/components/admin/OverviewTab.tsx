@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { formatINR } from '@/lib/utils';
+import { SkeletonBox } from '@/components/PageSkeletons';
 
 interface AnalyticsData {
   kpis: {
@@ -124,8 +125,25 @@ export function OverviewTab() {
       </div>
 
       {loading && !data ? (
-        <div className="rounded-3xl border border-[#8C5214]/15 bg-[#FCF5EB] p-10 text-center text-sm text-[#6A4B42]">
-          Loading analytics...
+        <div className="space-y-6">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div
+                key={i}
+                className="rounded-2xl border border-[#8C5214]/18 bg-[#FCF5EB] p-5 flex items-center justify-between"
+              >
+                <div className="space-y-2">
+                  <SkeletonBox className="h-3 w-24" />
+                  <SkeletonBox className="h-8 w-20" />
+                </div>
+                <SkeletonBox className="h-11 w-11 rounded-2xl" />
+              </div>
+            ))}
+          </div>
+          <div className="grid gap-6 lg:grid-cols-12">
+            <SkeletonBox className="lg:col-span-7 h-64 rounded-3xl" />
+            <SkeletonBox className="lg:col-span-5 h-64 rounded-3xl" />
+          </div>
         </div>
       ) : (
         <>

@@ -17,6 +17,7 @@ import {
   UserCheck,
   AlertTriangle,
   X,
+  RefreshCw,
 } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
 import { useCatalog } from '@/context/CatalogContext';
@@ -24,6 +25,7 @@ import { useAuth } from '@/context/AuthContext';
 import { formatINR } from '@/lib/utils';
 import { VegBadge } from '@/components/MenuItemCard';
 import { PhoneOtpVerification } from '@/components/PhoneOtpVerification';
+import { SkeletonBox } from '@/components/PageSkeletons';
 import { useToast } from '@/components/Toast';
 import { OrderType } from '@/types';
 
@@ -41,8 +43,18 @@ export default function CartPage() {
     removeItem,
     clearCart,
   } = useCart();
-  const { settings } = useCatalog();
-  const { profile, loading: authLoading, authError, signInWithGoogle, getToken } = useAuth();
+  const { settings, loading: catalogLoading } = useCatalog();
+  const {
+    firebaseUser,
+    profile,
+    loading: authLoading,
+    signingIn,
+    syncingProfile,
+    authError,
+    signInWithGoogle,
+    retrySync,
+    getToken,
+  } = useAuth();
   const { showToast } = useToast();
 
   const [orderType, setOrderType] = useState<OrderType>('dine_in');
@@ -308,7 +320,10 @@ export default function CartPage() {
                       </div>
                       <button
                         type="button"
-                        onClick={() => removeItem(ci.cartLineId)}
+                        onClick={() => {
+                          removeItem(ci.cartLineId);
+                          showToast(`Removed ${ci.menuItem.name} from cart`, 'info');
+                        }}
                         className="text-[#6A4B42] hover:text-red-600 p-1 shrink-0"
                         aria-label={`Remove ${ci.menuItem.name}`}
                       >
@@ -520,8 +535,43 @@ export default function CartPage() {
               Guest Verification
             </h2>
 
-            {authLoading ? (
-              <p className="text-xs sm:text-sm text-[#6A4B42]">Checking account status...</p>
+            {authLoading || catalogLoading || (firebaseUser && syncingProfile && !profile) ? (
+              <div className="space-y-2.5 py-1">
+                <SkeletonBox className="h-4 w-44" />
+                <SkeletonBox className="h-10 w-full rounded-full" />
+              </div>
+            ) : !profile && firebaseUser ? (
+              <div className="space-y-2.5 sm:space-y-3">
+                <p className="text-xs sm:text-sm text-[#6A4B42]">
+                  Signed in with Google ({firebaseUser.email || 'Account'}). Tap below to finish syncing your account.
+                </p>
+                {authError && (
+                  <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800 break-words">
+                    {authError}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  disabled={signingIn || syncingProfile}
+                  onClick={() =>
+                    retrySync()
+                      .then((u) => {
+                        if (u) showToast('Account synced!', 'success');
+                      })
+                      .catch((e) =>
+                        showToast(e instanceof Error ? e.message : 'Sync failed', 'error')
+                      )
+                  }
+                  className="w-full inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[#45030D] px-5 py-2.5 sm:py-3 text-xs sm:text-sm font-semibold text-[#FCF5EB] hover:bg-[#320209] disabled:opacity-60 transition-colors"
+                >
+                  {syncingProfile ? (
+                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                  ) : (
+                    <RefreshCw className="w-4 h-4 shrink-0" />
+                  )}
+                  {syncingProfile ? 'Syncing Account...' : 'Finish Sign-In'}
+                </button>
+              </div>
             ) : !profile ? (
               <div className="space-y-2.5 sm:space-y-3">
                 <p className="text-xs sm:text-sm text-[#6A4B42]">
@@ -534,14 +584,20 @@ export default function CartPage() {
                 )}
                 <button
                   type="button"
+                  disabled={signingIn}
                   onClick={() =>
-                    signInWithGoogle().catch((e) =>
-                      showToast(e instanceof Error ? e.message : 'Sign-in failed', 'error')
-                    )
+                    signInWithGoogle()
+                      .then((u) => {
+                        if (u) showToast('Signed in to Paris Cafe', 'success');
+                      })
+                      .catch((e) =>
+                        showToast(e instanceof Error ? e.message : 'Sign-in failed', 'error')
+                      )
                   }
-                  className="w-full inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[#2B0E12] px-5 py-2.5 sm:py-3 text-xs sm:text-sm font-semibold text-[#FCF5EB] hover:bg-[#45030D] transition-colors"
+                  className="w-full inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[#2B0E12] px-5 py-2.5 sm:py-3 text-xs sm:text-sm font-semibold text-[#FCF5EB] hover:bg-[#45030D] disabled:opacity-60 transition-colors"
                 >
-                  Sign In with Google
+                  {signingIn && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
+                  {signingIn ? 'Signing in...' : 'Sign In with Google'}
                 </button>
               </div>
             ) : (

@@ -2,13 +2,14 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ExternalLink, Search } from 'lucide-react';
+import { ExternalLink, RefreshCw, Search } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useCatalog } from '@/context/CatalogContext';
 import { useToast } from '@/components/Toast';
 import { CafeOrder, OrderStatus } from '@/types';
 import { formatINR } from '@/lib/utils';
 import { formatDateTimeIST } from '@/lib/timezone';
+import { TableSkeletonRows } from '@/components/PageSkeletons';
 
 export function OrdersAdminTab() {
   const { getToken } = useAuth();
@@ -20,6 +21,7 @@ export function OrdersAdminTab() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | OrderStatus>('all');
   const [selectedOrder, setSelectedOrder] = useState<CafeOrder | null>(null);
+  const [retryingId, setRetryingId] = useState<string | null>(null);
 
   const loadOrders = useCallback(async () => {
     try {
@@ -115,6 +117,42 @@ export function OrdersAdminTab() {
     showToast('KOT operational setting updated', 'success');
   };
 
+  const handleRetryPetpooja = async (order: CafeOrder) => {
+    setRetryingId(order.id);
+    try {
+      const token = await getToken();
+      if (!token) throw new Error('Authentication required');
+      const res = await fetch('/api/admin/petpooja', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ action: 'retry_order', orderId: order.id }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Petpooja push failed');
+      showToast(data.message || `${order.orderNumber} pushed to Petpooja`, 'success');
+      await loadOrders();
+      if (selectedOrder?.id === order.id) {
+        setSelectedOrder((prev) =>
+          prev
+            ? {
+                ...prev,
+                petpoojaSyncStatus: 'synced',
+                petpoojaOrderId: data.petpoojaOrderId || prev.petpoojaOrderId,
+                petpoojaSyncError: undefined,
+              }
+            : null
+        );
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Retry failed', 'error');
+    } finally {
+      setRetryingId(null);
+    }
+  };
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return orders.filter((o) => {
@@ -199,7 +237,7 @@ export function OrdersAdminTab() {
         </div>
 
         {loading ? (
-          <p className="text-sm text-[#6A4B42]">Loading orders...</p>
+          <TableSkeletonRows rows={6} cols={6} />
         ) : filtered.length === 0 ? (
           <p className="text-sm text-[#6A4B42] py-6 text-center">No matching orders.</p>
         ) : (
@@ -225,6 +263,41 @@ export function OrdersAdminTab() {
                       <span className="block text-[11px] text-[#6A4B42]">
                         {formatDateTimeIST(o.createdAt)}
                       </span>
+                      {(o.posMode === 'petpooja' || o.petpoojaSyncStatus) && (
+                        <div className="mt-1 flex flex-wrap items-center gap-1">
+                          <span
+                            title={o.petpoojaSyncError || undefined}
+                            className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              o.petpoojaSyncStatus === 'synced'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : o.petpoojaSyncStatus === 'failed'
+                                ? 'bg-red-100 text-red-800'
+                                : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
+                            {o.petpoojaSyncStatus === 'synced'
+                              ? `Petpooja${o.petpoojaOrderId ? ` #${o.petpoojaOrderId}` : ''}`
+                              : o.petpoojaSyncStatus === 'failed'
+                              ? 'PP Failed'
+                              : 'PP Pending'}
+                          </span>
+                          {o.petpoojaSyncStatus === 'failed' && (
+                            <button
+                              type="button"
+                              disabled={retryingId === o.id}
+                              onClick={() => handleRetryPetpooja(o)}
+                              className="inline-flex items-center gap-1 rounded-full border border-red-300 bg-white px-2 py-0.5 text-[10px] font-bold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                            >
+                              <RefreshCw
+                                className={`w-2.5 h-2.5 ${
+                                  retryingId === o.id ? 'animate-spin' : ''
+                                }`}
+                              />
+                              Retry
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3 pr-4">
                       <span className="font-medium text-[#2B0E12] block">
@@ -318,6 +391,51 @@ export function OrdersAdminTab() {
               <span>Grand Total</span>
               <span>{formatINR(selectedOrder.totalAmount)}</span>
             </div>
+            {(selectedOrder.posMode === 'petpooja' || selectedOrder.petpoojaSyncStatus) && (
+              <div className="rounded-2xl border border-[#8C5214]/15 bg-[#F5DFC2]/50 p-3 text-xs space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[#2B0E12]">
+                    POS Mode: Petpooja Middleware
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                      selectedOrder.petpoojaSyncStatus === 'synced'
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : selectedOrder.petpoojaSyncStatus === 'failed'
+                        ? 'bg-red-100 text-red-800'
+                        : 'bg-amber-100 text-amber-800'
+                    }`}
+                  >
+                    {selectedOrder.petpoojaSyncStatus || 'pending'}
+                  </span>
+                </div>
+                {selectedOrder.petpoojaOrderId && (
+                  <p className="font-mono text-[11px] text-[#6A4B42]">
+                    Petpooja Order ID: {selectedOrder.petpoojaOrderId}
+                  </p>
+                )}
+                {selectedOrder.petpoojaSyncError && (
+                  <p className="text-[11px] text-red-700">
+                    Error: {selectedOrder.petpoojaSyncError}
+                  </p>
+                )}
+                {selectedOrder.petpoojaSyncStatus === 'failed' && (
+                  <button
+                    type="button"
+                    disabled={retryingId === selectedOrder.id}
+                    onClick={() => handleRetryPetpooja(selectedOrder)}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#45030D] px-3 py-1.5 text-[11px] font-semibold text-[#FCF5EB] disabled:opacity-50"
+                  >
+                    <RefreshCw
+                      className={`w-3 h-3 ${
+                        retryingId === selectedOrder.id ? 'animate-spin' : ''
+                      }`}
+                    />
+                    Retry Petpooja Push
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}

@@ -5,6 +5,7 @@ import { Plus, Minus, Sparkles, SlidersHorizontal } from 'lucide-react';
 import { MenuItem } from '@/types';
 import { formatINR } from '@/lib/utils';
 import { useCart } from '@/context/CartContext';
+import { useToast } from '@/components/Toast';
 
 interface MenuItemCardProps {
   item: MenuItem;
@@ -34,6 +35,7 @@ export function MenuItemCard({
   onSelectForCustomize,
 }: MenuItemCardProps) {
   const { items: cartItems, addItem, updateQuantity } = useCart();
+  const { showToast } = useToast();
 
   const isUnavailable = !item.isAvailable || item.isSoldOut;
   const hasCustomizations = (item.customizations || []).length > 0;
@@ -53,6 +55,7 @@ export function MenuItemCard({
       onSelectForCustomize(item);
     } else {
       addItem(item, 1, []);
+      showToast(`Added ${item.name} to cart`, 'success');
     }
   };
 

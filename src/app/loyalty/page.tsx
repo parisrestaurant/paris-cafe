@@ -22,18 +22,22 @@ import { getOrderCancellationSummary } from '@/lib/utils';
 import { useToast } from '@/components/Toast';
 import { BrandMark } from '@/components/BrandMark';
 import { UserAvatar } from '@/components/UserAvatar';
+import { AuthGateCard, LoyaltyPageSkeleton } from '@/components/PageSkeletons';
 
 export default function LoyaltyPage() {
-  const { profile, loyalty, latestOrder, loading, authError, signInWithGoogle, getToken } = useAuth();
-  const { settings, rewards } = useCatalog();
+  const { profile, loyalty, latestOrder, loading, getToken } = useAuth();
+  const { settings, rewards, loading: catalogLoading } = useCatalog();
   const { showToast } = useToast();
 
   const [transactions, setTransactions] = useState<StampTransaction[]>([]);
   const [redemptions, setRedemptions] = useState<RewardRedemption[]>([]);
+  const [fetchingHistory, setFetchingHistory] = useState(true);
   const [rotating, setRotating] = useState(false);
 
   useEffect(() => {
-    if (!profile) return;
+    if (!profile) {
+      return;
+    }
     let cancelled = false;
     (async () => {
       try {
@@ -49,6 +53,8 @@ export default function LoyaltyPage() {
         }
       } catch {
         // ignore transient errors
+      } finally {
+        if (!cancelled) setFetchingHistory(false);
       }
     })();
     return () => {
@@ -60,25 +66,26 @@ export default function LoyaltyPage() {
     setRotating(true);
     try {
       const token = await getToken();
-      if (!token) return;
+      if (!token) throw new Error('Session expired. Please sign in again.');
       const res = await fetch('/api/loyalty', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
         showToast('Loyalty QR code refreshed', 'success');
+      } else {
+        const data = await res.json().catch(() => ({}));
+        showToast(data.error || 'Unable to refresh QR code', 'error');
       }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to refresh QR code', 'error');
     } finally {
       setRotating(false);
     }
   };
 
-  if (loading) {
-    return (
-      <div className="mx-auto max-w-4xl px-4 py-14 text-center text-sm text-[#6A4B42]">
-        Loading your Paris Cafe Loyalty Card...
-      </div>
-    );
+  if (loading || catalogLoading || (profile && fetchingHistory)) {
+    return <LoyaltyPageSkeleton stampCount={settings.defaultRewardThreshold || 10} />;
   }
 
   if (!settings.loyaltyEnabled) {
@@ -97,34 +104,15 @@ export default function LoyaltyPage() {
 
   if (!profile) {
     return (
-      <div className="mx-auto max-w-2xl px-4 py-16 text-center space-y-5">
-        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#B16A10]/18 text-[#45030D]">
-          <Award className="w-8 h-8" />
-        </div>
-        <h1 className="font-display text-4xl sm:text-5xl font-semibold text-[#2B0E12]">
-          Paris Cafe Digital Stamp Card
-        </h1>
-        <p className="text-sm sm:text-base text-[#6A4B42] max-w-lg mx-auto leading-relaxed">
-          Collect {settings.defaultRewardThreshold} verified visit stamps in-cafe to unlock{' '}
-          <strong className="text-[#2B0E12]">{settings.defaultRewardItem}</strong>. Sign in with Google to open your personal loyalty card.
-        </p>
-        {authError && (
-          <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-800 max-w-md mx-auto">
-            {authError}
-          </p>
-        )}
-        <button
-          type="button"
-          onClick={() =>
-            signInWithGoogle().catch((e) =>
-              showToast(e instanceof Error ? e.message : 'Sign-in failed', 'error')
-            )
-          }
-          className="whitespace-nowrap rounded-full bg-[#45030D] px-6 py-3 text-sm font-semibold text-[#FCF5EB] hover:bg-[#320209] transition-colors"
-        >
-          Sign In with Google
-        </button>
-      </div>
+      <AuthGateCard
+        icon={
+          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#B16A10]/18 text-[#45030D]">
+            <Award className="w-8 h-8" />
+          </div>
+        }
+        title="Paris Cafe Digital Stamp Card"
+        subtitle={`Collect ${settings.defaultRewardThreshold} verified visit stamps in-cafe to unlock ${settings.defaultRewardItem}. Sign in with Google to open your personal loyalty card.`}
+      />
     );
   }
 

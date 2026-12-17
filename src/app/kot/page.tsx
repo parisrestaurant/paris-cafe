@@ -14,6 +14,7 @@ import {
   XCircle,
   History,
   LayoutGrid,
+  RefreshCw,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useCatalog } from '@/context/CatalogContext';
@@ -24,9 +25,10 @@ import { formatTimeIST } from '@/lib/timezone';
 import { useToast } from '@/components/Toast';
 import { VegBadge } from '@/components/MenuItemCard';
 import { BrandMark } from '@/components/BrandMark';
+import { AuthGateCard, KotDashboardSkeleton } from '@/components/PageSkeletons';
 
 export default function KotDashboardPage() {
-  const { profile, loading, authError, signInWithGoogle, getToken } = useAuth();
+  const { profile, loading, getToken } = useAuth();
   const { settings } = useCatalog();
   const { showToast } = useToast();
 
@@ -35,9 +37,14 @@ export default function KotDashboardPage() {
   const [statusFilter, setStatusFilter] = useState<'all' | OrderStatus>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [soundOverride, setSoundOverride] = useState<boolean | null>(null);
-  const soundEnabled = soundOverride ?? settings.kotSoundEnabled;
+  const isPetpoojaMode = settings.posMode === 'petpooja';
+  const ringSuppressedByPetpooja =
+    isPetpoojaMode && Boolean(settings.muteNativeKotRingWhenPetpooja);
+  const soundEnabled =
+    soundOverride ?? (settings.kotSoundEnabled && !ringSuppressedByPetpooja);
   const [nowTick, setNowTick] = useState(0);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [retryingOrderId, setRetryingOrderId] = useState<string | null>(null);
   const [cancelTarget, setCancelTarget] = useState<KotTicket | null>(null);
   const [cancelMode, setCancelMode] = useState<'partial' | 'entire_order'>('partial');
   const [cancelItemIndices, setCancelItemIndices] = useState<number[]>([]);
@@ -218,6 +225,44 @@ export default function KotDashboardPage() {
     }
   };
 
+  const retryPetpoojaPush = async (ticket: KotTicket) => {
+    setRetryingOrderId(ticket.orderId);
+    try {
+      const token = await getToken();
+      if (!token) throw new Error('Authentication required');
+      const res = await fetch('/api/admin/petpooja', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          action: 'retry_order',
+          orderId: ticket.orderId,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Petpooja push failed');
+      setTickets((prev) =>
+        prev.map((t) =>
+          t.orderId === ticket.orderId
+            ? {
+                ...t,
+                petpoojaSyncStatus: 'synced',
+                petpoojaOrderId: data.petpoojaOrderId || t.petpoojaOrderId,
+                petpoojaSyncError: undefined,
+              }
+            : t
+        )
+      );
+      showToast(data.message || `${ticket.orderNumber} pushed to Petpooja`, 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Retry failed', 'error');
+    } finally {
+      setRetryingOrderId(null);
+    }
+  };
+
   const openCancelModal = (ticket: KotTicket) => {
     const activeItems = ticket.items.filter((i) => !i.cancelled);
     const hasToppings = activeItems.some((i) => (i.selectedCustomizations || []).length > 0);
@@ -340,40 +385,16 @@ export default function KotDashboardPage() {
   }, [tickets, statusFilter, searchQuery]);
 
   if (loading) {
-    return (
-      <div className="mx-auto max-w-6xl px-4 py-14 text-center text-sm text-[#6A4B42]">
-        Loading Paris Cafe Kitchen Display...
-      </div>
-    );
+    return <KotDashboardSkeleton />;
   }
 
   if (!profile) {
     return (
-      <div className="mx-auto max-w-xl px-4 py-16 text-center space-y-4">
-        <ChefHat className="w-10 h-10 text-[#45030D] mx-auto" />
-        <h1 className="font-display text-4xl font-semibold text-[#2B0E12]">
-          Kitchen Order Tickets (KOT)
-        </h1>
-        <p className="text-sm text-[#6A4B42]">
-          Sign in with an authorized Paris Cafe Kitchen Staff or Administrator account.
-        </p>
-        {authError && (
-          <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-800">
-            {authError}
-          </p>
-        )}
-        <button
-          type="button"
-          onClick={() =>
-            signInWithGoogle().catch((e) =>
-              showToast(e instanceof Error ? e.message : 'Sign-in failed', 'error')
-            )
-          }
-          className="rounded-full bg-[#45030D] px-6 py-3 text-sm font-semibold text-[#FCF5EB]"
-        >
-          Sign In with Google
-        </button>
-      </div>
+      <AuthGateCard
+        icon={<ChefHat className="w-10 h-10 text-[#45030D]" />}
+        title="Kitchen Order Tickets (KOT)"
+        subtitle="Sign in with an authorized Paris Cafe Kitchen Staff or Administrator account."
+      />
     );
   }
 
@@ -468,10 +489,19 @@ export default function KotDashboardPage() {
               <ChefHat className="w-6 h-6" />
             </div>
             <div>
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <h1 className="font-display text-3xl font-semibold text-[#2B0E12]">
                   Kitchen Order Tickets
                 </h1>
+                <span
+                  className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider ${
+                    isPetpoojaMode
+                      ? 'bg-[#8C5214]/15 text-[#8C5214] border border-[#8C5214]/30'
+                      : 'bg-[#45030D]/10 text-[#45030D] border border-[#45030D]/20'
+                  }`}
+                >
+                  {isPetpoojaMode ? 'POS: Petpooja' : 'POS: Native'}
+                </span>
                 {newOrderCount > 0 && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-0.5 text-xs font-bold text-white animate-pulse">
                     <BellRing className="w-3.5 h-3.5" />
@@ -591,6 +621,41 @@ export default function KotDashboardPage() {
                                 <p className="font-mono text-[11px] text-[#6A4B42]">
                                   {ticket.customerPhone}
                                 </p>
+                                {(ticket.posMode === 'petpooja' || ticket.petpoojaSyncStatus) && (
+                                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                                    <span
+                                      title={ticket.petpoojaSyncError || undefined}
+                                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                        ticket.petpoojaSyncStatus === 'synced'
+                                          ? 'bg-emerald-100 text-emerald-800'
+                                          : ticket.petpoojaSyncStatus === 'failed'
+                                          ? 'bg-red-100 text-red-800'
+                                          : 'bg-amber-100 text-amber-800'
+                                      }`}
+                                    >
+                                      {ticket.petpoojaSyncStatus === 'synced'
+                                        ? `Petpooja Synced${ticket.petpoojaOrderId ? ` #${ticket.petpoojaOrderId}` : ''}`
+                                        : ticket.petpoojaSyncStatus === 'failed'
+                                        ? 'Petpooja Sync Failed'
+                                        : 'Petpooja Pending'}
+                                    </span>
+                                    {ticket.petpoojaSyncStatus === 'failed' && (
+                                      <button
+                                        type="button"
+                                        disabled={retryingOrderId === ticket.orderId}
+                                        onClick={() => retryPetpoojaPush(ticket)}
+                                        className="inline-flex items-center gap-1 rounded-full border border-red-300 bg-white px-2 py-0.5 text-[10px] font-bold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                                      >
+                                        <RefreshCw
+                                          className={`w-2.5 h-2.5 ${
+                                            retryingOrderId === ticket.orderId ? 'animate-spin' : ''
+                                          }`}
+                                        />
+                                        Retry Push
+                                      </button>
+                                    )}
+                                  </div>
+                                )}
                               </div>
 
                               <div className="text-right">

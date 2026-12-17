@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   User,
   GoogleAuthProvider,
@@ -20,10 +20,13 @@ interface AuthContextValue {
   loyalty: LoyaltyAccount | null;
   latestOrder: CafeOrder | null;
   loading: boolean;
+  signingIn: boolean;
+  syncingProfile: boolean;
   authError: string | null;
   signInWithGoogle: () => Promise<UserProfile | null>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
+  retrySync: () => Promise<UserProfile | null>;
   getToken: (forceRefresh?: boolean) => Promise<string | null>;
 }
 
@@ -52,7 +55,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loyalty, setLoyalty] = useState<LoyaltyAccount | null>(null);
   const [latestOrder, setLatestOrder] = useState<CafeOrder | null>(null);
   const [loading, setLoading] = useState(true);
+  const [signingIn, setSigningIn] = useState(false);
+  const [syncingProfile, setSyncingProfile] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const syncingRef = useRef(false);
 
   const pickDisplayOrder = useCallback((orders: CafeOrder[]): CafeOrder | null => {
     if (!orders.length) return null;
@@ -62,53 +68,105 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return activeOrder || orders[0];
   }, []);
 
-  const syncWithServer = useCallback(async (user: User): Promise<UserProfile | null> => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
-    try {
-      const token = await user.getIdToken();
-      const res = await fetch('/api/auth/me', {
-        headers: { Authorization: `Bearer ${token}` },
-        signal: controller.signal,
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setAuthError(data.error || 'Authentication failed.');
-        setProfile(null);
-        setLoyalty(null);
+  const syncWithServer = useCallback(
+    async (user: User, throwOnError = false): Promise<UserProfile | null> => {
+      syncingRef.current = true;
+      setSyncingProfile(true);
+      let lastError = 'Unable to sync your Paris Cafe account. Please retry.';
+
+      try {
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 15000);
+          try {
+            const forceRefresh = attempt > 0;
+            const token = await user.getIdToken(forceRefresh);
+            const res = await fetch('/api/auth/me', {
+              headers: { Authorization: `Bearer ${token}` },
+              cache: 'no-store',
+              signal: controller.signal,
+            });
+            const data = await res.json().catch(() => ({}));
+
+            if (res.ok && data.user) {
+              setAuthError(null);
+              setProfile(data.user as UserProfile);
+              setLoyalty((data.loyalty as LoyaltyAccount | null) ?? null);
+              return data.user as UserProfile;
+            }
+
+            lastError = data.error || `Authentication failed (${res.status}).`;
+            // Suspended or permanent rejection shouldn't retry
+            if (res.status === 403) {
+              setAuthError(lastError);
+              setProfile(null);
+              setLoyalty(null);
+              if (throwOnError) throw new Error(lastError);
+              return null;
+            }
+          } catch (err) {
+            if (err instanceof Error && err.message === lastError) {
+              throw err;
+            }
+            if ((err as { name?: string })?.name === 'AbortError') {
+              lastError = 'Login verification timed out on this connection. Tap Retry to finish signing in.';
+            } else {
+              lastError = 'Unable to reach Paris Cafe authentication service.';
+            }
+          } finally {
+            clearTimeout(timer);
+          }
+
+          if (attempt < 2) {
+            await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
+          }
+        }
+
+        setAuthError(lastError);
+        if (throwOnError) {
+          throw new Error(lastError);
+        }
         return null;
+      } finally {
+        syncingRef.current = false;
+        setSyncingProfile(false);
       }
-      setAuthError(null);
-      setProfile(data.user);
-      setLoyalty(data.loyalty);
-      return data.user as UserProfile;
-    } catch {
-      setAuthError('Unable to reach Paris Cafe authentication service.');
-      return null;
-    } finally {
-      clearTimeout(timer);
-    }
-  }, []);
+    },
+    []
+  );
 
   useEffect(() => {
     const auth = getClientAuth();
     const db = getClientDb();
+    let active = true;
     let unsubUser: (() => void) | null = null;
     let unsubLoyalty: (() => void) | null = null;
     let unsubOrders: (() => void) | null = null;
     let ordersPoll: ReturnType<typeof setInterval> | null = null;
 
-    // Safety net so mobile views never hang forever in loading state
+    // Safety net so mobile views never hang forever in initial loading state
     const safetyTimer = setTimeout(() => {
-      setLoading(false);
-    }, 12000);
+      if (active && !syncingRef.current) {
+        setLoading(false);
+      }
+    }, 18000);
 
     // Handle mobile redirect sign-in result if returning from Google
-    getRedirectResult(auth).catch((err) => {
-      if (err) setAuthError(mapFirebaseAuthError(err));
-    });
+    const redirectPromise = getRedirectResult(auth)
+      .then(async (result) => {
+        if (result?.user && active) {
+          setFirebaseUser(result.user);
+          await syncWithServer(result.user);
+        }
+      })
+      .catch((err) => {
+        if (err && active) setAuthError(mapFirebaseAuthError(err));
+      });
 
     const unsubAuth = onAuthStateChanged(auth, async (user) => {
+      await redirectPromise.catch(() => {});
+      if (!active) return;
+
       if (unsubUser) {
         unsubUser();
         unsubUser = null;
@@ -138,11 +196,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       try {
         await syncWithServer(user);
+        if (!active) return;
 
         unsubUser = onSnapshot(
           doc(db, 'users', user.uid),
           (snap) => {
-            if (snap.exists()) {
+            if (snap.exists() && active) {
               setProfile(snap.data() as UserProfile);
             }
           },
@@ -152,7 +211,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         unsubLoyalty = onSnapshot(
           doc(db, 'loyalty_accounts', user.uid),
           (snap) => {
-            if (snap.exists()) {
+            if (snap.exists() && active) {
               setLoyalty(snap.data() as LoyaltyAccount);
             }
           },
@@ -165,7 +224,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             const res = await fetch('/api/orders', {
               headers: { Authorization: `Bearer ${token}` },
             });
-            if (res.ok) {
+            if (res.ok && active) {
               const data = await res.json();
               setLatestOrder(pickDisplayOrder((data.orders || []) as CafeOrder[]));
             }
@@ -183,24 +242,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         unsubOrders = onSnapshot(
           ordersQ,
           (snap) => {
+            if (!active) return;
             const list = snap.docs
               .map((d) => d.data() as CafeOrder)
               .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
             setLatestOrder(pickDisplayOrder(list));
           },
           () => {
-            if (!ordersPoll) {
+            if (!ordersPoll && active) {
               ordersPoll = setInterval(fetchLatestOrder, 8000);
             }
           }
         );
       } finally {
-        setLoading(false);
-        clearTimeout(safetyTimer);
+        if (active) {
+          setLoading(false);
+          clearTimeout(safetyTimer);
+        }
       }
     });
 
     return () => {
+      active = false;
       clearTimeout(safetyTimer);
       unsubAuth();
       if (unsubUser) unsubUser();
@@ -212,13 +275,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signInWithGoogle = useCallback(async () => {
     setAuthError(null);
+    setSigningIn(true);
     const auth = getClientAuth();
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
 
     try {
       const cred = await signInWithPopup(auth, provider);
-      return await syncWithServer(cred.user);
+      setFirebaseUser(cred.user);
+      return await syncWithServer(cred.user, true);
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code;
       if (
@@ -231,17 +296,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const message = mapFirebaseAuthError(err);
       setAuthError(message);
       throw new Error(message);
+    } finally {
+      setSigningIn(false);
     }
   }, [syncWithServer]);
 
   const signOut = useCallback(async () => {
     const auth = getClientAuth();
     await firebaseSignOut(auth);
+    setFirebaseUser(null);
     setProfile(null);
     setLoyalty(null);
     setLatestOrder(null);
     setAuthError(null);
   }, []);
+
+  const retrySync = useCallback(async (): Promise<UserProfile | null> => {
+    const auth = getClientAuth();
+    const targetUser = firebaseUser || auth.currentUser;
+    if (!targetUser) return null;
+    setFirebaseUser(targetUser);
+    return syncWithServer(targetUser, true);
+  }, [firebaseUser, syncWithServer]);
 
   const refreshProfile = useCallback(async () => {
     if (firebaseUser) {
@@ -265,10 +341,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loyalty,
         latestOrder,
         loading,
+        signingIn,
+        syncingProfile,
         authError,
         signInWithGoogle,
         signOut,
         refreshProfile,
+        retrySync,
         getToken,
       }}
     >

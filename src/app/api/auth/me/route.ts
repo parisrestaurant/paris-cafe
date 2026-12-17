@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getAdminDb } from '@/lib/firebase/admin';
-import { ensureCatalogSeeded } from '@/lib/server/seed';
 import {
   AuthError,
   checkRateLimit,
@@ -37,7 +36,6 @@ function isAllowedAvatarUrl(url: string): boolean {
 
 export async function GET(request: NextRequest) {
   try {
-    await ensureCatalogSeeded();
     const ctx = await verifyRequestAuth(request);
     const db = getAdminDb();
     const loyaltySnap = await db.collection('loyalty_accounts').doc(ctx.uid).get();

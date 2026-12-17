@@ -23,6 +23,7 @@ const CustomizationSchema = z.object({
       id: z.string().min(1),
       label: z.string().min(1),
       priceDelta: z.number().min(0),
+      petpoojaAddonId: z.string().max(120).optional(),
     })
   ),
 });
@@ -42,6 +43,8 @@ const MenuItemSchema = z.object({
   isSpecial: z.boolean().default(false),
   offerBadge: z.string().max(40).default(''),
   customizations: z.array(CustomizationSchema).default([]),
+  petpoojaItemId: z.string().max(120).optional(),
+  petpoojaVariationId: z.string().max(120).optional(),
   sortOrder: z.number().int().min(0).default(0),
 });
 

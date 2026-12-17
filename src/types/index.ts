@@ -24,6 +24,7 @@ export interface CustomizationOption {
   id: string;
   label: string;
   priceDelta: number;
+  petpoojaAddonId?: string;
 }
 
 export interface CustomizationGroup {
@@ -60,6 +61,8 @@ export interface MenuItem {
   isSpecial: boolean;
   offerBadge: string;
   customizations: CustomizationGroup[];
+  petpoojaItemId?: string;
+  petpoojaVariationId?: string;
   sortOrder: number;
   createdAt: string;
   updatedAt: string;
@@ -107,6 +110,21 @@ export interface OrderStatusHistoryEntry {
   reason?: string;
 }
 
+export type PosMode = 'native' | 'petpooja';
+
+export interface PetpoojaConfig {
+  enabled: boolean;
+  environment: 'sandbox' | 'production';
+  apiBaseUrl: string;
+  restID: string;
+  appKey: string;
+  appSecret: string;
+  accessToken: string;
+  webhookSecret: string;
+  muteNativeKotRingWhenPetpooja: boolean;
+  updatedAt: string;
+}
+
 export interface CafeOrder {
   id: string;
   orderNumber: string;
@@ -127,6 +145,11 @@ export interface CafeOrder {
   packagingChargeAmount: number;
   totalAmount: number;
   status: OrderStatus;
+  posMode?: PosMode;
+  petpoojaOrderId?: string;
+  petpoojaSyncStatus?: 'not_applicable' | 'pending' | 'synced' | 'failed';
+  petpoojaSyncError?: string;
+  petpoojaSyncedAt?: string;
   cancelReason?: string;
   idempotencyKey: string;
   statusHistory: OrderStatusHistoryEntry[];
@@ -147,6 +170,10 @@ export interface KotTicket {
   notes?: string;
   items: OrderLineItem[];
   status: OrderStatus;
+  posMode?: PosMode;
+  petpoojaOrderId?: string;
+  petpoojaSyncStatus?: 'not_applicable' | 'pending' | 'synced' | 'failed';
+  petpoojaSyncError?: string;
   cancelReason?: string;
   assignedStaffId?: string;
   assignedStaffName?: string;
@@ -254,7 +281,9 @@ export interface CafeSettings {
   serviceChargePercentage: number;
   packagingChargeFlat: number;
 
-  // KOT Settings
+  // KOT & POS Integration Mode
+  posMode: PosMode;
+  muteNativeKotRingWhenPetpooja?: boolean;
   kotSoundEnabled: boolean;
   kotAutoAccept: boolean;
 

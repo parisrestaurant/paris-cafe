@@ -22,7 +22,7 @@ export function Footer() {
   }
 
   return (
-    <footer className="no-print border-t border-[#8C5214]/20 bg-[#EAD0AE] pb-24 md:pb-10 pt-6 md:pt-12 text-[#2B0E12]">
+    <footer className="no-print mt-auto shrink-0 border-t border-[#8C5214]/20 bg-[#EAD0AE] pb-24 md:pb-10 pt-6 md:pt-12 text-[#2B0E12]">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {/* Compact Native App Footer for Mobile */}
         <div className="md:hidden space-y-4">

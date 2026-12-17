@@ -25,6 +25,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useCatalog } from '@/context/CatalogContext';
 import { PhoneOtpVerification } from '@/components/PhoneOtpVerification';
 import { UserAvatar } from '@/components/UserAvatar';
+import { AuthGateCard, ProfilePageSkeleton } from '@/components/PageSkeletons';
 import { useToast } from '@/components/Toast';
 import { formatINR, getOrderCancellationSummary } from '@/lib/utils';
 import { formatDateTimeIST } from '@/lib/timezone';
@@ -79,13 +80,11 @@ export default function ProfilePage() {
     loyalty,
     latestOrder,
     loading,
-    authError,
-    signInWithGoogle,
     signOut,
     refreshProfile,
     getToken,
   } = useAuth();
-  const { settings } = useCatalog();
+  const { settings, loading: catalogLoading } = useCatalog();
   const { showToast } = useToast();
 
   const [editingProfile, setEditingProfile] = useState(false);
@@ -156,41 +155,17 @@ export default function ProfilePage() {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="mx-auto max-w-4xl px-4 py-14 text-center text-sm text-[#6A4B42]">
-        Loading your Paris Cafe profile...
-      </div>
-    );
+  if (loading || catalogLoading) {
+    return <ProfilePageSkeleton />;
   }
 
   if (!profile) {
     return (
-      <div className="mx-auto max-w-xl px-4 py-16 text-center space-y-4">
-        <UserCircle2 className="w-12 h-12 text-[#45030D] mx-auto" />
-        <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#2B0E12]">
-          Guest Profile
-        </h1>
-        <p className="text-sm text-[#6A4B42]">
-          Sign in with Google to view your profile details, live order status, and loyalty progress.
-        </p>
-        {authError && (
-          <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-800">
-            {authError}
-          </p>
-        )}
-        <button
-          type="button"
-          onClick={() =>
-            signInWithGoogle().catch((e) =>
-              showToast(e instanceof Error ? e.message : 'Sign-in failed', 'error')
-            )
-          }
-          className="rounded-full bg-[#45030D] px-6 py-3 text-sm font-semibold text-[#FCF5EB] hover:bg-[#320209]"
-        >
-          Sign In with Google
-        </button>
-      </div>
+      <AuthGateCard
+        icon={<UserCircle2 className="w-12 h-12 text-[#45030D]" />}
+        title="Guest Profile"
+        subtitle="Sign in with Google to view your profile details, live order status, and loyalty progress."
+      />
     );
   }
 

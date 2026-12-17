@@ -47,6 +47,11 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Server-only integrations & secrets (Petpooja API keys)
+    match /integrations/{id} {
+      allow read, write: if false;
+    }
+
     // Cafe Tables: admin-only direct read; customers resolve opaque QR tokens via server API
     match /cafe_tables/{tableId} {
       allow read: if isAdmin();

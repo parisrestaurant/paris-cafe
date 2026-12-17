@@ -56,14 +56,19 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${cormorant.variable} ${jakarta.variable} ${jetbrains.variable} h-full antialiased`}
+      className={`${cormorant.variable} ${jakarta.variable} ${jetbrains.variable} antialiased`}
     >
-      <body suppressHydrationWarning className="min-h-full flex flex-col bg-[#F5DFC2] text-[#2B0E12]">
+      <body
+        suppressHydrationWarning
+        className="min-h-screen min-h-dvh flex flex-col bg-[#F5DFC2] text-[#2B0E12]"
+      >
         <Providers>
-          <Suspense fallback={<div className="h-16 border-b border-[#8C5214]/15 bg-[#FCF5EB]" />}>
-            <Navbar />
-          </Suspense>
-          <main className="flex-1 w-full min-w-0">{children}</main>
+          <div className="flex min-h-screen min-h-dvh w-full flex-col">
+            <Suspense fallback={<div className="h-16 border-b border-[#8C5214]/15 bg-[#FCF5EB]" />}>
+              <Navbar />
+            </Suspense>
+            <main className="flex-1 w-full min-w-0">{children}</main>
+          </div>
           <Suspense fallback={null}>
             <Footer />
           </Suspense>

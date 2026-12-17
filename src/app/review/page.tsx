@@ -5,9 +5,14 @@ import Link from 'next/link';
 import { ExternalLink, HeartHandshake, MapPin, ShieldCheck, Star } from 'lucide-react';
 import { useCatalog } from '@/context/CatalogContext';
 import { FullBrandLockup } from '@/components/BrandMark';
+import { ReviewPageSkeleton } from '@/components/PageSkeletons';
 
 export default function GoogleReviewPage() {
-  const { settings } = useCatalog();
+  const { settings, loading } = useCatalog();
+
+  if (loading) {
+    return <ReviewPageSkeleton />;
+  }
 
   if (!settings.reviewModuleEnabled) {
     return (
