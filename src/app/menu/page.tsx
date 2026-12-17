@@ -10,10 +10,10 @@ import {
   Check,
 } from 'lucide-react';
 import { useCatalog } from '@/context/CatalogContext';
-import { useBackClose } from '@/lib/useBackClose';
 import { MenuItem } from '@/types';
 import { MenuItemCard } from '@/components/MenuItemCard';
 import { CustomizationModal } from '@/components/CustomizationModal';
+import { TopLayerSheet } from '@/components/TopLayerSheet';
 import { MenuPageSkeleton } from '@/components/PageSkeletons';
 
 function MenuContent() {
@@ -28,8 +28,6 @@ function MenuContent() {
   const [searchQuery, setSearchQuery] = useState('');
   const [customizeItem, setCustomizeItem] = useState<MenuItem | null>(null);
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
-
-  useBackClose(filterSheetOpen, () => setFilterSheetOpen(false));
 
   const activeCategories = useMemo(
     () => categories.filter((c) => c.isActive).sort((a, b) => a.sortOrder - b.sortOrder),
@@ -251,16 +249,13 @@ function MenuContent() {
       )}
 
       {/* Mobile Diet & Offers Filter Bottom Sheet */}
-      {filterSheetOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-[#2B0E12]/50 backdrop-blur-xs md:hidden"
-          role="dialog"
-          aria-modal="true"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setFilterSheetOpen(false);
-          }}
-        >
-          <div className="animate-sheet-up w-full rounded-t-[28px] border-t border-[#8C5214]/25 bg-[#FCF5EB] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-5 shadow-2xl">
+      <TopLayerSheet
+        open={filterSheetOpen}
+        onClose={() => setFilterSheetOpen(false)}
+        ariaLabel="Filter Menu"
+        dialogClassName="md:hidden sm:items-end sm:p-0"
+        panelClassName="w-full rounded-t-[28px] border-t border-[#8C5214]/25 bg-[#FCF5EB] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-5 shadow-2xl"
+      >
             <div className="flex justify-center -mt-2">
               <span className="w-10 h-1 rounded-full bg-[#8C5214]/30" />
             </div>
@@ -344,9 +339,7 @@ function MenuContent() {
                 Show {filteredItems.length} Dish{filteredItems.length === 1 ? '' : 'es'}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+      </TopLayerSheet>
 
       <CustomizationModal item={customizeItem} onClose={() => setCustomizeItem(null)} />
     </div>

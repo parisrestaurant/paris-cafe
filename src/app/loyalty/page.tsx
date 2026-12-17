@@ -16,11 +16,11 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useCatalog } from '@/context/CatalogContext';
-import { useBackClose } from '@/lib/useBackClose';
 import { RewardRedemption, StampTransaction } from '@/types';
 import { formatDateTimeIST } from '@/lib/timezone';
 import { useToast } from '@/components/Toast';
 import { BrandMark } from '@/components/BrandMark';
+import { TopLayerSheet } from '@/components/TopLayerSheet';
 import { UserAvatar } from '@/components/UserAvatar';
 import { AuthGateCard, LoyaltyPageSkeleton } from '@/components/PageSkeletons';
 
@@ -35,8 +35,6 @@ export default function LoyaltyPage() {
   const [fetchingHistory, setFetchingHistory] = useState(true);
   const [rotating, setRotating] = useState(false);
   const [qrSheetOpen, setQrSheetOpen] = useState(false);
-
-  useBackClose(qrSheetOpen, () => setQrSheetOpen(false));
 
   useEffect(() => {
     if (!profile) {
@@ -457,16 +455,13 @@ export default function LoyaltyPage() {
       </div>
 
       {/* Counter QR Bottom Sheet (Mobile & Tablet) */}
-      {qrSheetOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-[#2B0E12]/55 backdrop-blur-xs lg:hidden"
-          role="dialog"
-          aria-modal="true"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setQrSheetOpen(false);
-          }}
-        >
-          <div className="animate-sheet-up w-full max-w-md rounded-t-[28px] border-t border-[#8C5214]/25 bg-[#FCF5EB] p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center space-y-4 shadow-2xl">
+      <TopLayerSheet
+        open={qrSheetOpen}
+        onClose={() => setQrSheetOpen(false)}
+        ariaLabel="Counter QR"
+        dialogClassName="lg:hidden sm:items-end sm:p-0"
+        panelClassName="w-full max-w-md rounded-t-[28px] border-t border-[#8C5214]/25 bg-[#FCF5EB] p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center space-y-4 shadow-2xl"
+      >
             <div className="flex justify-center -mt-3">
               <span className="w-10 h-1 rounded-full bg-[#8C5214]/30" />
             </div>
@@ -527,9 +522,7 @@ export default function LoyaltyPage() {
                 </button>
               </div>
             </div>
-          </div>
-        </div>
-      )}
+      </TopLayerSheet>
     </div>
   );
 }

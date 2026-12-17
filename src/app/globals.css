@@ -86,19 +86,13 @@ body {
   animation: paris-shimmer 1.5s ease-in-out infinite;
 }
 
-/* Android Material 3 Expressive Motions */
+/* Android Material 3 Expressive Motions (opacity-only on page wrappers so position:fixed/sticky never traps) */
 @keyframes app-fade-slide {
-  0% {
+  from {
     opacity: 0;
-    transform: translateY(8px);
   }
-  99% {
+  to {
     opacity: 1;
-    transform: translateY(0);
-  }
-  100% {
-    opacity: 1;
-    transform: none;
   }
 }
 

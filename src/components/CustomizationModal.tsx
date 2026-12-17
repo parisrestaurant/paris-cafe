@@ -4,8 +4,8 @@ import React, { useMemo, useState } from 'react';
 import { X, Plus, Minus, Check } from 'lucide-react';
 import { MenuItem, SelectedCustomization } from '@/types';
 import { formatINR } from '@/lib/utils';
-import { useBackClose } from '@/lib/useBackClose';
 import { VegBadge } from './MenuItemCard';
+import { TopLayerSheet } from './TopLayerSheet';
 import { useCart } from '@/context/CartContext';
 import { useToast } from './Toast';
 
@@ -15,9 +15,16 @@ interface CustomizationModalProps {
 }
 
 export function CustomizationModal({ item, onClose }: CustomizationModalProps) {
-  useBackClose(Boolean(item), onClose);
-  if (!item) return null;
-  return <CustomizationModalInner key={item.id} item={item} onClose={onClose} />;
+  return (
+    <TopLayerSheet
+      open={Boolean(item)}
+      onClose={onClose}
+      labelledBy="customize-title"
+      panelClassName="w-full max-w-lg max-h-[85dvh] sm:max-h-[88dvh] flex flex-col overflow-hidden rounded-t-[28px] sm:rounded-3xl border border-[#8C5214]/25 bg-[#FCF5EB] shadow-2xl"
+    >
+      {item && <CustomizationModalInner key={item.id} item={item} onClose={onClose} />}
+    </TopLayerSheet>
+  );
 }
 
 function CustomizationModalInner({
@@ -103,16 +110,7 @@ function CustomizationModalInner({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#2B0E12]/55 p-0 sm:p-4 backdrop-blur-xs"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="customize-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="animate-sheet-up w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden rounded-t-[28px] sm:rounded-3xl border border-[#8C5214]/25 bg-[#FCF5EB] shadow-2xl">
+    <>
         {/* Sticky Bottom Sheet Header */}
         <div className="shrink-0 border-b border-[#8C5214]/15 bg-[#FCF5EB]/98 backdrop-blur-sm">
           <div className="pt-2.5 pb-1 sm:hidden flex justify-center">
@@ -252,7 +250,6 @@ function CustomizationModalInner({
             Add · {formatINR(grandTotal)}
           </button>
         </div>
-      </div>
-    </div>
+    </>
   );
 }

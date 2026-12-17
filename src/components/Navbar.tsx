@@ -343,7 +343,7 @@ export function Navbar() {
                   <div
                     role="dialog"
                     aria-label="Notifications"
-                    className="animate-popover-in absolute -right-12 sm:right-0 top-[calc(100%+10px)] z-50 w-[52vw] min-w-[208px] max-w-[270px] sm:w-[344px] sm:max-w-[344px] max-h-[72dvh] flex flex-col rounded-2xl border border-[#8C5214]/25 bg-[#FCF5EB] shadow-[0_18px_46px_-12px_rgba(43,14,18,0.34)]"
+                    className="animate-popover-in absolute -right-12 sm:right-0 top-[calc(100%+10px)] z-50 w-[68vw] min-w-[248px] max-w-[310px] sm:w-[380px] sm:max-w-[380px] max-h-[72dvh] flex flex-col rounded-2xl border border-[#8C5214]/25 bg-[#FCF5EB] shadow-[0_18px_46px_-12px_rgba(43,14,18,0.34)]"
                   >
                     <span
                       aria-hidden="true"
