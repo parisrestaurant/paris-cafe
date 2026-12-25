@@ -8,6 +8,65 @@ import { useCatalog } from '@/context/CatalogContext';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/Toast';
 import { CafeOffer, CafeSettings } from '@/types';
+import { formatOperatingHoursRange, from12hParts, to12hParts } from '@/lib/utils';
+
+function TimePicker12h({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (next24h: string) => void;
+}) {
+  const { hour, minute, period } = to12hParts(value);
+  const minuteOptions = Array.from(new Set([0, 15, 30, 45, minute])).sort((a, b) => a - b);
+
+  return (
+    <div>
+      <label className="block text-xs font-semibold text-[#8C5214] mb-1">
+        {label}
+      </label>
+      <div className="grid grid-cols-3 gap-1.5">
+        <select
+          aria-label={`${label} hour`}
+          value={hour}
+          onChange={(e) => onChange(from12hParts(Number(e.target.value), minute, period))}
+          className="rounded-xl border border-[#8C5214]/25 bg-white px-2 py-2 text-sm text-[#2B0E12]"
+        >
+          {[12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((h) => (
+            <option key={h} value={h}>
+              {h}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label={`${label} minute`}
+          value={minute}
+          onChange={(e) => onChange(from12hParts(hour, Number(e.target.value), period))}
+          className="rounded-xl border border-[#8C5214]/25 bg-white px-2 py-2 text-sm text-[#2B0E12]"
+        >
+          {minuteOptions.map((m) => (
+            <option key={m} value={m}>
+              {String(m).padStart(2, '0')}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label={`${label} AM or PM`}
+          value={period}
+          onChange={(e) =>
+            onChange(from12hParts(hour, minute, e.target.value as 'AM' | 'PM'))
+          }
+          className="rounded-xl border border-[#8C5214]/25 bg-white px-2 py-2 text-sm font-semibold text-[#45030D]"
+        >
+          <option value="AM">AM</option>
+          <option value="PM">PM</option>
+        </select>
+      </div>
+    </div>
+  );
+}
 import { PetpoojaIntegrationCard } from './PetpoojaIntegrationCard';
 import { R2StorageManagerCard } from './R2StorageManagerCard';
 
@@ -424,7 +483,35 @@ export function SettingsAdminTab() {
           Hours, Taxes &amp; Charges ({form.currency} · {form.timezone})
         </h3>
 
-        <div className="grid gap-4 sm:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-3">
+          <TimePicker12h
+            label="Opening Time"
+            value={form.openTime || '08:30'}
+            onChange={(nextOpen) =>
+              setForm({
+                ...form,
+                openTime: nextOpen,
+                operatingHoursText: `Daily · ${formatOperatingHoursRange(
+                  nextOpen,
+                  form.closeTime || '22:30'
+                )}`,
+              })
+            }
+          />
+          <TimePicker12h
+            label="Closing Time"
+            value={form.closeTime || '22:30'}
+            onChange={(nextClose) =>
+              setForm({
+                ...form,
+                closeTime: nextClose,
+                operatingHoursText: `Daily · ${formatOperatingHoursRange(
+                  form.openTime || '08:30',
+                  nextClose
+                )}`,
+              })
+            }
+          />
           <div>
             <label className="block text-xs font-semibold text-[#8C5214] mb-1">
               Operating Hours Text
@@ -436,6 +523,9 @@ export function SettingsAdminTab() {
               className="w-full rounded-xl border border-[#8C5214]/25 bg-white px-3 py-2 text-sm"
             />
           </div>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-3">
           <div>
             <label className="block text-xs font-semibold text-[#8C5214] mb-1">
               GST / Tax (%)

@@ -19,7 +19,12 @@ import { MenuItem } from '@/types';
 import { MenuItemCard } from '@/components/MenuItemCard';
 import { CustomizationModal } from '@/components/CustomizationModal';
 import { HomePageSkeleton } from '@/components/PageSkeletons';
-import { formatINR, isAdminRole, resolveStampRewardRule } from '@/lib/utils';
+import {
+  formatINR,
+  formatOperatingHoursRange,
+  isAdminRole,
+  resolveStampRewardRule,
+} from '@/lib/utils';
 
 function isCafeOpenNow(openTime: string, closeTime: string, orderingEnabled: boolean): boolean {
   if (!orderingEnabled) return false;
@@ -37,6 +42,9 @@ function isCafeOpenNow(openTime: string, closeTime: string, orderingEnabled: boo
     const nowM = toMins(nowStr);
     const openM = toMins(openTime || '08:30');
     const closeM = toMins(closeTime || '22:30');
+    if (closeM < openM) {
+      return nowM >= openM || nowM <= closeM;
+    }
     return nowM >= openM && nowM <= closeM;
   } catch {
     return orderingEnabled;
@@ -123,7 +131,7 @@ export default function HomePage() {
           <div className="flex items-center gap-1.5 shrink-0">
             <span className="inline-flex items-center gap-1 whitespace-nowrap">
               <Clock className="w-3 h-3 text-[#45030D]" />
-              {settings.openTime} – {settings.closeTime}
+              {formatOperatingHoursRange(settings.openTime, settings.closeTime)}
             </span>
             <span
               className={`rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider ${

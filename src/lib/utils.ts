@@ -101,3 +101,33 @@ export function resolveStampRewardRule(
 export function isAdminRole(role?: string | null): boolean {
   return role === 'super_admin' || role === 'admin';
 }
+
+export function formatTime12h(hhmm: string): string {
+  const [rawH, rawM] = (hhmm || '00:00').split(':').map((n) => parseInt(n, 10));
+  const h = Number.isFinite(rawH) ? ((rawH % 24) + 24) % 24 : 0;
+  const m = Number.isFinite(rawM) ? Math.min(59, Math.max(0, rawM)) : 0;
+  const period = h >= 12 ? 'PM' : 'AM';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${String(m).padStart(2, '0')} ${period}`;
+}
+
+export function formatOperatingHoursRange(openTime: string, closeTime: string): string {
+  return `${formatTime12h(openTime || '08:30')} – ${formatTime12h(closeTime || '22:30')}`;
+}
+
+export function to12hParts(hhmm: string): { hour: number; minute: number; period: 'AM' | 'PM' } {
+  const [rawH, rawM] = (hhmm || '00:00').split(':').map((n) => parseInt(n, 10));
+  const h24 = Number.isFinite(rawH) ? ((rawH % 24) + 24) % 24 : 0;
+  const minute = Number.isFinite(rawM) ? Math.min(59, Math.max(0, rawM)) : 0;
+  const period: 'AM' | 'PM' = h24 >= 12 ? 'PM' : 'AM';
+  const hour = h24 % 12 === 0 ? 12 : h24 % 12;
+  return { hour, minute, period };
+}
+
+export function from12hParts(hour: number, minute: number, period: 'AM' | 'PM'): string {
+  const h12 = Math.min(12, Math.max(1, hour));
+  const m = Math.min(59, Math.max(0, minute));
+  let h24 = h12 % 12;
+  if (period === 'PM') h24 += 12;
+  return `${String(h24).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
