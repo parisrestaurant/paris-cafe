@@ -1,8 +1,11 @@
 'use client';
 
 import React, { Suspense, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import {
+  AlertTriangle,
+  Award,
   Search,
   Sparkles,
   SlidersHorizontal,
@@ -10,6 +13,8 @@ import {
   Check,
 } from 'lucide-react';
 import { useCatalog } from '@/context/CatalogContext';
+import { useAuth } from '@/context/AuthContext';
+import { isAdminRole } from '@/lib/utils';
 import { MenuItem } from '@/types';
 import { MenuItemCard } from '@/components/MenuItemCard';
 import { CustomizationModal } from '@/components/CustomizationModal';
@@ -21,6 +26,8 @@ function MenuContent() {
   const initialCat = searchParams.get('category') || 'all';
 
   const { settings, categories, items, loading: catalogLoading } = useCatalog();
+  const { profile } = useAuth();
+  const isAdmin = isAdminRole(profile?.role);
 
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCat);
   const [dietFilter, setDietFilter] = useState<'all' | 'veg' | 'nonveg'>('all');
@@ -78,9 +85,12 @@ function MenuContent() {
             Digital Menu
           </h1>
           <p className="text-sm text-[#6A4B42] mt-1">
-            {settings.menuAvailable
-              ? 'Freshly prepared to order. Browse freely—sign in with Google & add phone only at checkout.'
-              : 'Menu ordering is currently paused by the cafe.'}
+            {!settings.menuAvailable
+              ? 'Menu ordering is currently paused by the cafe.'
+              : !settings.orderingEnabled
+              ? settings.orderingPausedMessage?.trim() ||
+                'Online ordering is currently paused. Browse the menu, loyalty card & cafe info.'
+              : 'Freshly prepared to order. Browse freely—sign in with Google & add phone only at checkout.'}
           </p>
         </div>
 
@@ -204,6 +214,53 @@ function MenuContent() {
         </div>
       </div>
 
+      {/* Admin Mode Notice */}
+      {isAdmin && (
+        <div className="rounded-2xl border border-[#45030D]/25 bg-[#FCF5EB] p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+          <div className="min-w-0 space-y-0.5">
+            <p className="text-xs sm:text-sm font-semibold text-[#2B0E12]">
+              Admin Account · Customer Ordering Disabled
+            </p>
+            <p className="text-[11px] sm:text-xs text-[#6A4B42]">
+              Order placement and cart checkout are disabled for administrator accounts.
+            </p>
+          </div>
+          <Link
+            href="/admin"
+            className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-[#45030D] px-4 py-2 text-xs font-semibold text-[#FCF5EB] hover:bg-[#2B0E12] shrink-0 tap-press"
+          >
+            Open Admin Dashboard
+          </Link>
+        </div>
+      )}
+
+      {/* Orders Paused Banner (browse-only mode for loyalty & cafe info) */}
+      {!isAdmin && settings.menuAvailable && !settings.orderingEnabled && (
+        <div className="rounded-2xl border border-[#B16A10]/35 bg-[#FCF5EB] p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-100 text-amber-900 shrink-0">
+              <AlertTriangle className="w-4 h-4" />
+            </span>
+            <div className="min-w-0 space-y-0.5">
+              <p className="text-xs sm:text-sm font-semibold text-[#2B0E12]">
+                Online Ordering Currently Paused
+              </p>
+              <p className="text-[11px] sm:text-xs text-[#6A4B42] leading-relaxed">
+                {settings.orderingPausedMessage?.trim() ||
+                  'Orders from the app are temporarily disabled. You can still browse our menu, collect loyalty stamps, and view cafe details.'}
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/loyalty"
+            className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-[#45030D] px-4 py-2 text-xs font-semibold text-[#FCF5EB] hover:bg-[#2B0E12] shrink-0 tap-press"
+          >
+            <Award className="w-3.5 h-3.5 text-[#E2AA58]" />
+            Loyalty Card
+          </Link>
+        </div>
+      )}
+
       {/* Menu Grid */}
       {!settings.menuAvailable ? (
         <div className="rounded-3xl border border-[#8C5214]/20 bg-[#FCF5EB] p-10 sm:p-12 text-center space-y-2">
@@ -241,7 +298,7 @@ function MenuContent() {
             <MenuItemCard
               key={item.id}
               item={item}
-              orderingEnabled={settings.orderingEnabled}
+              orderingEnabled={settings.orderingEnabled && !isAdmin}
               onSelectForCustomize={setCustomizeItem}
             />
           ))}

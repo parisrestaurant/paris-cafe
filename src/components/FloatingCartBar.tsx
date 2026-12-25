@@ -14,16 +14,19 @@ import {
 } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
 import { useCatalog } from '@/context/CatalogContext';
+import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/Toast';
 import { useBackClose } from '@/lib/useBackClose';
-import { formatINR } from '@/lib/utils';
+import { formatINR, isAdminRole } from '@/lib/utils';
 
 export function FloatingCartBar() {
   const pathname = usePathname();
   const router = useRouter();
   const { items, totalItems, subtotal, updateQuantity, removeItem } = useCart();
   const { settings } = useCatalog();
+  const { profile } = useAuth();
   const { showToast } = useToast();
+  const isAdmin = isAdminRole(profile?.role);
 
   const [expanded, setExpanded] = useState(false);
   const [bumpAnim, setBumpAnim] = useState(false);
@@ -61,7 +64,7 @@ export function FloatingCartBar() {
     return Math.round((subtotal + tax + service) * 100) / 100;
   }, [subtotal, settings.taxPercentage, settings.serviceChargePercentage]);
 
-  if (isHiddenRoute || totalItems <= 0) return null;
+  if (isHiddenRoute || totalItems <= 0 || !settings.orderingEnabled || isAdmin) return null;
 
   return (
     <>

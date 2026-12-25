@@ -19,7 +19,7 @@ import { MenuItem } from '@/types';
 import { MenuItemCard } from '@/components/MenuItemCard';
 import { CustomizationModal } from '@/components/CustomizationModal';
 import { HomePageSkeleton } from '@/components/PageSkeletons';
-import { formatINR, resolveStampRewardRule } from '@/lib/utils';
+import { formatINR, isAdminRole, resolveStampRewardRule } from '@/lib/utils';
 
 function isCafeOpenNow(openTime: string, closeTime: string, orderingEnabled: boolean): boolean {
   if (!orderingEnabled) return false;
@@ -46,6 +46,7 @@ function isCafeOpenNow(openTime: string, closeTime: string, orderingEnabled: boo
 export default function HomePage() {
   const { profile, loyalty } = useAuth();
   const { settings, items, rewards, loading: catalogLoading } = useCatalog();
+  const isAdmin = isAdminRole(profile?.role);
   const [customizeItem, setCustomizeItem] = useState<MenuItem | null>(null);
   const [heroSlide, setHeroSlide] = useState(0);
 
@@ -243,8 +244,8 @@ export default function HomePage() {
           </a>
         </div>
 
-        {/* Loyalty Card Progress Bar (Reference Home Loyalty Strip) */}
-        {settings.loyaltyEnabled && (
+        {/* Loyalty Card Progress Bar (Customers Only — hidden for admins) */}
+        {settings.loyaltyEnabled && !isAdmin && (
           <Link
             href="/loyalty"
             className="block rounded-2xl border border-[#8C5214]/20 bg-[#FCF5EB] p-3.5 shadow-2xs hover:border-[#45030D]/40 transition-colors tap-press space-y-2.5"
@@ -541,7 +542,7 @@ export default function HomePage() {
               >
                 <MenuItemCard
                   item={item}
-                  orderingEnabled={settings.orderingEnabled}
+                  orderingEnabled={settings.orderingEnabled && !isAdmin}
                   onSelectForCustomize={setCustomizeItem}
                 />
               </div>
@@ -577,7 +578,7 @@ export default function HomePage() {
               <MenuItemCard
                 key={item.id}
                 item={item}
-                orderingEnabled={settings.orderingEnabled}
+                orderingEnabled={settings.orderingEnabled && !isAdmin}
                 onSelectForCustomize={setCustomizeItem}
               />
             ))}

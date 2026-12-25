@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Award, Gift, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, Award, Gift, Loader2, Plus, Trash2 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useCatalog } from '@/context/CatalogContext';
 import { useToast } from '@/components/Toast';
@@ -31,6 +31,11 @@ export function LoyaltyAdminTab() {
   );
   const [manualDelta, setManualDelta] = useState(1);
   const [manualReason, setManualReason] = useState('');
+
+  const [savingRules, setSavingRules] = useState(false);
+  const [creatingReward, setCreatingReward] = useState(false);
+  const [deletingRewardId, setDeletingRewardId] = useState<string | null>(null);
+  const [executingAdjustment, setExecutingAdjustment] = useState(false);
 
   const [stampTxs, setStampTxs] = useState<StampTransaction[]>([]);
   const [suspicious, setSuspicious] = useState<StampTransaction[]>([]);
@@ -72,90 +77,133 @@ export function LoyaltyAdminTab() {
 
   const handleSaveRules = async (e: React.FormEvent) => {
     e.preventDefault();
-    const token = await getToken();
-    const res = await fetch('/api/admin/settings', {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
-        loyaltyEnabled,
-        maxStampsPerDay,
-        minClaimIntervalMinutes: minInterval,
-        defaultRewardThreshold: threshold,
-        defaultRewardItem: rewardItem,
-      }),
-    });
-    if (res.ok) {
+    if (savingRules) return;
+    setSavingRules(true);
+    try {
+      const token = await getToken();
+      const res = await fetch('/api/admin/settings', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          loyaltyEnabled,
+          maxStampsPerDay,
+          minClaimIntervalMinutes: minInterval,
+          defaultRewardThreshold: threshold,
+          defaultRewardItem: rewardItem,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data.error || 'Failed to save loyalty rules', 'error');
+        return;
+      }
       await refreshCatalog();
       showToast('Loyalty rules saved', 'success');
+    } catch {
+      showToast('Network error saving loyalty rules', 'error');
+    } finally {
+      setSavingRules(false);
     }
   };
 
   const handleCreateReward = async (e: React.FormEvent) => {
     e.preventDefault();
-    const token = await getToken();
-    const res = await fetch('/api/admin/rewards', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
-        title: newRewardTitle.trim(),
-        rewardItemName: newRewardItem.trim(),
-        requiredStamps: newRewardStamps,
-        description: `Unlocked at ${newRewardStamps} verified Paris Cafe visits.`,
-        expiryDays: settings.rewardExpiryDays || 30,
-        isActive: true,
-        sortOrder: rewards.length + 1,
-      }),
-    });
-    if (res.ok) {
+    if (creatingReward) return;
+    setCreatingReward(true);
+    try {
+      const token = await getToken();
+      const res = await fetch('/api/admin/rewards', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          title: newRewardTitle.trim(),
+          rewardItemName: newRewardItem.trim(),
+          requiredStamps: newRewardStamps,
+          description: `Unlocked at ${newRewardStamps} verified Paris Cafe visits.`,
+          expiryDays: settings.rewardExpiryDays || 30,
+          isActive: true,
+          sortOrder: rewards.length + 1,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data.error || 'Failed to create reward', 'error');
+        return;
+      }
       setNewRewardTitle('');
       setNewRewardItem('');
       await refreshCatalog();
       showToast('Reward created', 'success');
+    } catch {
+      showToast('Network error creating reward', 'error');
+    } finally {
+      setCreatingReward(false);
     }
   };
 
   const handleDeleteReward = async (id: string) => {
+    if (deletingRewardId) return;
     if (!window.confirm('Delete this loyalty reward?')) return;
-    const token = await getToken();
-    await fetch(`/api/admin/rewards?id=${id}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    await refreshCatalog();
+    setDeletingRewardId(id);
+    try {
+      const token = await getToken();
+      const res = await fetch(`/api/admin/rewards?id=${id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) {
+        showToast('Failed to delete reward', 'error');
+        return;
+      }
+      await refreshCatalog();
+      showToast('Reward deleted', 'info');
+    } catch {
+      showToast('Network error deleting reward', 'error');
+    } finally {
+      setDeletingRewardId(null);
+    }
   };
 
   const handleManualAdjustment = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (executingAdjustment) return;
     if (!window.confirm(`Confirm ${manualMode} of ${manualDelta} stamp(s)?`)) return;
-    const token = await getToken();
-    const res = await fetch('/api/loyalty/stamp', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
-        userId: manualUserId.trim(),
-        mode: manualMode,
-        delta: manualDelta,
-        reason: manualReason.trim(),
-        oneTimeTokenId: `ADMIN-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      showToast(data.error || 'Adjustment failed', 'error');
-      return;
+    setExecutingAdjustment(true);
+    try {
+      const token = await getToken();
+      const res = await fetch('/api/loyalty/stamp', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          userId: manualUserId.trim(),
+          mode: manualMode,
+          delta: manualDelta,
+          reason: manualReason.trim(),
+          oneTimeTokenId: `ADMIN-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || 'Adjustment failed', 'error');
+        return;
+      }
+      setManualReason('');
+      showToast('Manual stamp adjustment logged', 'success');
+      await loadLogs();
+    } catch {
+      showToast('Network error executing adjustment', 'error');
+    } finally {
+      setExecutingAdjustment(false);
     }
-    setManualReason('');
-    showToast('Manual stamp adjustment logged', 'success');
-    loadLogs();
   };
 
   return (
@@ -237,9 +285,11 @@ export function LoyaltyAdminTab() {
 
           <button
             type="submit"
-            className="rounded-full bg-[#45030D] px-6 py-2.5 text-xs font-semibold text-[#FCF5EB]"
+            disabled={savingRules}
+            className="inline-flex items-center justify-center gap-2 rounded-full bg-[#45030D] px-6 py-2.5 text-xs font-semibold text-[#FCF5EB] disabled:opacity-60 disabled:cursor-not-allowed"
           >
-            Save Loyalty Settings
+            {savingRules && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
+            {savingRules ? 'Saving...' : 'Save Loyalty Settings'}
           </button>
         </form>
 
@@ -297,9 +347,11 @@ export function LoyaltyAdminTab() {
 
           <button
             type="submit"
-            className="rounded-full bg-[#8C5214] px-6 py-2.5 text-xs font-semibold text-[#FCF5EB]"
+            disabled={executingAdjustment}
+            className="inline-flex items-center justify-center gap-2 rounded-full bg-[#8C5214] px-6 py-2.5 text-xs font-semibold text-[#FCF5EB] disabled:opacity-60 disabled:cursor-not-allowed"
           >
-            Execute Audited Adjustment
+            {executingAdjustment && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
+            {executingAdjustment ? 'Executing...' : 'Execute Audited Adjustment'}
           </button>
         </form>
       </div>
@@ -339,10 +391,15 @@ export function LoyaltyAdminTab() {
           />
           <button
             type="submit"
-            className="inline-flex items-center justify-center gap-1 rounded-full bg-[#45030D] px-4 py-2 text-xs font-semibold text-[#FCF5EB]"
+            disabled={creatingReward}
+            className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#45030D] px-4 py-2 text-xs font-semibold text-[#FCF5EB] disabled:opacity-60 disabled:cursor-not-allowed"
           >
-            <Plus className="w-4 h-4" />
-            Add Reward
+            {creatingReward ? (
+              <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+            ) : (
+              <Plus className="w-4 h-4 shrink-0" />
+            )}
+            {creatingReward ? 'Adding...' : 'Add Reward'}
           </button>
         </form>
 
@@ -359,11 +416,16 @@ export function LoyaltyAdminTab() {
               </div>
               <button
                 type="button"
+                disabled={deletingRewardId === r.id}
                 onClick={() => handleDeleteReward(r.id)}
-                className="text-red-600 p-1.5"
+                className="text-red-600 p-1.5 disabled:opacity-50"
                 aria-label="Delete reward"
               >
-                <Trash2 className="w-4 h-4" />
+                {deletingRewardId === r.id ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Trash2 className="w-4 h-4" />
+                )}
               </button>
             </div>
           ))}

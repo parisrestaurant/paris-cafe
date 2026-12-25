@@ -664,9 +664,10 @@ export default function StaffLoyaltyDeskPage() {
                         type="button"
                         disabled={redeeming}
                         onClick={() => handleRedeemCode(r.redemptionCode)}
-                        className="rounded-full bg-[#8C5214] px-4 py-2 text-xs font-semibold text-[#FCF5EB] hover:bg-[#705843] shrink-0"
+                        className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#8C5214] px-4 py-2 text-xs font-semibold text-[#FCF5EB] hover:bg-[#705843] disabled:opacity-60 disabled:cursor-not-allowed shrink-0"
                       >
-                        Redeem Now
+                        {redeeming && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
+                        {redeeming ? 'Redeeming...' : 'Redeem Now'}
                       </button>
                     </div>
                   ))}

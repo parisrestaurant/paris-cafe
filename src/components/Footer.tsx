@@ -7,6 +7,7 @@ import { MapPin, Phone, Clock, ExternalLink, Star } from 'lucide-react';
 import { useCatalog } from '@/context/CatalogContext';
 import { BrandMark, InstagramIcon } from './BrandMark';
 import { PoweredByAurex } from './PoweredByAurex';
+import { DeploymentInfoButton } from './DeploymentInfoButton';
 
 export function Footer() {
   const pathname = usePathname();
@@ -48,7 +49,10 @@ export function Footer() {
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#8C5214]/15">
-            <PoweredByAurex variant="customer" surface="light" />
+            <div className="flex items-center gap-1.5">
+              <PoweredByAurex variant="customer" surface="light" />
+              <DeploymentInfoButton />
+            </div>
             <span className="text-[11px] text-[#6A4B42] whitespace-nowrap">
               © {year} {settings.businessName}
             </span>
@@ -142,7 +146,10 @@ export function Footer() {
                 © {year} {settings.businessName}, Madikeri. All rights reserved.
               </p>
               <span className="text-[#8C5214]/40">·</span>
-              <PoweredByAurex variant="customer" surface="light" />
+              <div className="inline-flex items-center gap-1.5">
+                <PoweredByAurex variant="customer" surface="light" />
+                <DeploymentInfoButton />
+              </div>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-4">
               <Link href="/menu" className="hover:text-[#2B0E12]">

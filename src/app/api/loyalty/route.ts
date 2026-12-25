@@ -10,12 +10,18 @@ import {
   RewardRedemption,
   StampTransaction,
 } from '@/types';
-import { generateShortCode, resolveStampRewardRule } from '@/lib/utils';
+import { generateShortCode, isAdminRole, resolveStampRewardRule } from '@/lib/utils';
 
 export async function GET(request: NextRequest) {
   try {
     await ensureCatalogSeeded();
     const ctx = await verifyRequestAuth(request);
+    if (isAdminRole(ctx.user.role)) {
+      return NextResponse.json(
+        { error: 'Loyalty card actions are disabled for administrator accounts.' },
+        { status: 403 }
+      );
+    }
     const db = getAdminDb();
 
     const [accountSnap, txSnap, rewardsSnap, redemptionsSnap] = await Promise.all([
@@ -59,6 +65,12 @@ export async function POST(request: NextRequest) {
   try {
     await ensureCatalogSeeded();
     const ctx = await verifyRequestAuth(request);
+    if (isAdminRole(ctx.user.role)) {
+      return NextResponse.json(
+        { error: 'Loyalty card actions are disabled for administrator accounts.' },
+        { status: 403 }
+      );
+    }
     const body = (await request.json().catch(() => ({}))) as {
       action?: 'rotate_qr' | 'start_over' | 'claim_reward';
     };

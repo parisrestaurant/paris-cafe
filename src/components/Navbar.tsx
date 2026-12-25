@@ -34,7 +34,7 @@ import { FloatingCartBar } from './FloatingCartBar';
 import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
 import { useCatalog } from '@/context/CatalogContext';
-import { useBackClose } from '@/lib/useBackClose';
+import { useBackClose, markBackCloseNavigating } from '@/lib/useBackClose';
 import { getOrderCancellationSummary } from '@/lib/utils';
 import { AppNotification } from '@/types';
 import { useToast } from './Toast';
@@ -203,8 +203,12 @@ export function Navbar() {
   const navLinks = [
     { href: '/', label: 'Home', desktopLabel: 'Home', icon: Home, drawerOnly: false },
     { href: '/menu', label: 'Menu', desktopLabel: 'Menu', icon: UtensilsCrossed, drawerOnly: false },
-    { href: '/loyalty', label: 'Loyalty Card', desktopLabel: 'Loyalty', icon: Award, drawerOnly: false },
-    { href: '/orders', label: 'My Orders', desktopLabel: 'Orders', icon: ClipboardList, drawerOnly: false },
+    ...(!isAdmin
+      ? [
+          { href: '/loyalty', label: 'Loyalty Card', desktopLabel: 'Loyalty', icon: Award, drawerOnly: false },
+          { href: '/orders', label: 'My Orders', desktopLabel: 'Orders', icon: ClipboardList, drawerOnly: false },
+        ]
+      : []),
     { href: '/profile', label: 'My Profile', desktopLabel: 'Profile', icon: UserCircle2, drawerOnly: true },
     ...(settings.reviewModuleEnabled
       ? [{ href: '/review', label: 'Reviews', desktopLabel: 'Reviews', icon: Star, drawerOnly: false }]
@@ -439,6 +443,7 @@ export function Navbar() {
                                 <Link
                                   href={item.href || '/orders'}
                                   onClick={() => {
+                                    markBackCloseNavigating();
                                     markNotificationRead(item.id);
                                     setNotifOpen(false);
                                   }}
@@ -491,6 +496,7 @@ export function Navbar() {
                                   <Link
                                     href={item.href || '/orders'}
                                     onClick={() => {
+                                      markBackCloseNavigating();
                                       markNotificationRead(item.id);
                                       setNotifOpen(false);
                                     }}
@@ -551,20 +557,53 @@ export function Navbar() {
                     {/* Popover Footer */}
                     <div className="flex items-center justify-between gap-2 border-t border-[#8C5214]/15 px-3 py-2 bg-[#F5DFC2]/25 rounded-b-2xl text-[10px] font-semibold">
                       <div className="flex items-center gap-3">
-                        <Link
-                          href="/orders"
-                          onClick={() => setNotifOpen(false)}
-                          className="text-[#45030D] hover:underline"
-                        >
-                          My Orders
-                        </Link>
-                        <Link
-                          href="/loyalty"
-                          onClick={() => setNotifOpen(false)}
-                          className="text-[#8C5214] hover:underline"
-                        >
-                          Loyalty Card
-                        </Link>
+                        {isAdmin ? (
+                          <>
+                            <Link
+                              href="/admin"
+                              onClick={() => {
+                                markBackCloseNavigating();
+                                setNotifOpen(false);
+                              }}
+                              className="text-[#45030D] hover:underline"
+                            >
+                              Admin
+                            </Link>
+                            <Link
+                              href="/kot"
+                              onClick={() => {
+                                markBackCloseNavigating();
+                                setNotifOpen(false);
+                              }}
+                              className="text-[#8C5214] hover:underline"
+                            >
+                              Kitchen KOT
+                            </Link>
+                          </>
+                        ) : (
+                          <>
+                            <Link
+                              href="/orders"
+                              onClick={() => {
+                                markBackCloseNavigating();
+                                setNotifOpen(false);
+                              }}
+                              className="text-[#45030D] hover:underline"
+                            >
+                              My Orders
+                            </Link>
+                            <Link
+                              href="/loyalty"
+                              onClick={() => {
+                                markBackCloseNavigating();
+                                setNotifOpen(false);
+                              }}
+                              className="text-[#8C5214] hover:underline"
+                            >
+                              Loyalty Card
+                            </Link>
+                          </>
+                        )}
                       </div>
                       {(notifications.length > 0 || potentialNotifications.length > 0) && (
                         <button
@@ -581,20 +620,22 @@ export function Navbar() {
               </div>
             )}
 
-            {/* Desktop Cart Pill (mobile already has prominent Cart tab with badge in bottom nav) */}
-            <Link
-              href="/cart"
-              className="hidden md:inline-flex relative items-center gap-1.5 whitespace-nowrap rounded-full border border-[#45030D]/25 bg-[#F5DFC2] px-3.5 py-2 text-xs font-semibold text-[#2B0E12] hover:bg-[#B16A10]/15 transition-colors shrink-0"
-              aria-label="View Cart"
-            >
-              <ShoppingBag className="w-4 h-4 text-[#45030D]" />
-              <span>Cart</span>
-              {totalItems > 0 && (
-                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#45030D] px-1.5 text-[11px] font-bold text-[#FCF5EB]">
-                  {totalItems}
-                </span>
-              )}
-            </Link>
+            {/* Desktop Cart Pill (hidden for admins; mobile shows Cart tab for customers only) */}
+            {!isAdmin && (
+              <Link
+                href="/cart"
+                className="hidden md:inline-flex relative items-center gap-1.5 whitespace-nowrap rounded-full border border-[#45030D]/25 bg-[#F5DFC2] px-3.5 py-2 text-xs font-semibold text-[#2B0E12] hover:bg-[#B16A10]/15 transition-colors shrink-0"
+                aria-label="View Cart"
+              >
+                <ShoppingBag className="w-4 h-4 text-[#45030D]" />
+                <span>Cart</span>
+                {totalItems > 0 && (
+                  <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#45030D] px-1.5 text-[11px] font-bold text-[#FCF5EB]">
+                    {totalItems}
+                  </span>
+                )}
+              </Link>
+            )}
 
             {loading || (firebaseUser && syncingProfile && !profile) ? (
               <div
@@ -736,7 +777,10 @@ export function Navbar() {
                     <Link
                       key={link.href}
                       href={link.href}
-                      onClick={() => setMobileMenuOpen(false)}
+                      onClick={() => {
+                        markBackCloseNavigating();
+                        setMobileMenuOpen(false);
+                      }}
                       className={`flex min-h-[48px] items-center justify-between py-2.5 text-sm transition-colors tap-press ${
                         active
                           ? 'font-semibold text-[#45030D]'
@@ -770,7 +814,10 @@ export function Navbar() {
                     {isKitchenOrAdmin && (
                       <Link
                         href="/kot"
-                        onClick={() => setMobileMenuOpen(false)}
+                        onClick={() => {
+                          markBackCloseNavigating();
+                          setMobileMenuOpen(false);
+                        }}
                         className="min-h-[44px] flex items-center justify-between gap-2 whitespace-nowrap rounded-xl border border-[#8C5214]/20 bg-[#F5DFC2]/55 px-3 py-2 text-xs font-semibold text-[#2B0E12] tap-press"
                       >
                         <span className="inline-flex items-center gap-2">
@@ -783,7 +830,10 @@ export function Navbar() {
                     {isStaffOrAdmin && (
                       <Link
                         href="/staff/loyalty"
-                        onClick={() => setMobileMenuOpen(false)}
+                        onClick={() => {
+                          markBackCloseNavigating();
+                          setMobileMenuOpen(false);
+                        }}
                         className="min-h-[44px] flex items-center justify-between gap-2 whitespace-nowrap rounded-xl border border-[#8C5214]/20 bg-[#F5DFC2]/55 px-3 py-2 text-xs font-semibold text-[#2B0E12] tap-press"
                       >
                         <span className="inline-flex items-center gap-2">
@@ -796,7 +846,10 @@ export function Navbar() {
                     {isAdmin && (
                       <Link
                         href="/admin"
-                        onClick={() => setMobileMenuOpen(false)}
+                        onClick={() => {
+                          markBackCloseNavigating();
+                          setMobileMenuOpen(false);
+                        }}
                         className="min-h-[44px] inline-flex items-center gap-2 whitespace-nowrap rounded-xl bg-[#45030D] px-3.5 py-2.5 text-xs font-semibold text-[#FCF5EB] shadow-xs tap-press"
                       >
                         <ShieldCheck className="w-4 h-4 shrink-0" />
@@ -818,7 +871,10 @@ export function Navbar() {
                 <>
                   <Link
                     href="/profile"
-                    onClick={() => setMobileMenuOpen(false)}
+                    onClick={() => {
+                      markBackCloseNavigating();
+                      setMobileMenuOpen(false);
+                    }}
                     className="flex items-center gap-2.5 rounded-2xl border border-[#8C5214]/18 bg-[#F5DFC2]/55 p-2.5 hover:border-[#45030D]/40 transition-colors tap-press"
                   >
                     <UserAvatar
@@ -920,24 +976,33 @@ export function Navbar() {
           aria-label="Mobile app navigation"
           className="no-print md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-[#8C5214]/20 bg-[#FCF5EB]/96 backdrop-blur-lg px-1.5 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex items-center justify-around shadow-[0_-10px_28px_-12px_rgba(43,14,18,0.22)]"
         >
-          {[
-            { href: '/', label: 'Home', icon: Home, match: pathname === '/' },
-            { href: '/menu', label: 'Menu', icon: UtensilsCrossed, match: pathname === '/menu' },
-            {
-              href: '/cart',
-              label: 'Cart',
-              icon: ShoppingBag,
-              match: pathname === '/cart',
-              badge: totalItems,
-            },
-            { href: '/loyalty', label: 'Loyalty', icon: Award, match: pathname === '/loyalty' },
-            {
-              href: '/orders',
-              label: 'Orders',
-              icon: ClipboardList,
-              match: pathname.startsWith('/orders'),
-            },
-          ].map((tab) => {
+          {(isAdmin
+            ? [
+                { href: '/', label: 'Home', icon: Home, match: pathname === '/' },
+                { href: '/menu', label: 'Menu', icon: UtensilsCrossed, match: pathname === '/menu' },
+                { href: '/kot', label: 'KOT', icon: ChefHat, match: pathname.startsWith('/kot') },
+                { href: '/staff/loyalty', label: 'Desk', icon: QrCode, match: pathname.startsWith('/staff') },
+                { href: '/admin', label: 'Admin', icon: ShieldCheck, match: pathname.startsWith('/admin') },
+              ]
+            : [
+                { href: '/', label: 'Home', icon: Home, match: pathname === '/' },
+                { href: '/menu', label: 'Menu', icon: UtensilsCrossed, match: pathname === '/menu' },
+                {
+                  href: '/cart',
+                  label: 'Cart',
+                  icon: ShoppingBag,
+                  match: pathname === '/cart',
+                  badge: totalItems,
+                },
+                { href: '/loyalty', label: 'Loyalty', icon: Award, match: pathname === '/loyalty' },
+                {
+                  href: '/orders',
+                  label: 'Orders',
+                  icon: ClipboardList,
+                  match: pathname.startsWith('/orders'),
+                },
+              ]
+          ).map((tab) => {
             const Icon = tab.icon;
             return (
               <Link

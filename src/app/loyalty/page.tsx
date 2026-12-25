@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   ArrowRight,
@@ -23,7 +24,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useCatalog } from '@/context/CatalogContext';
 import { RewardRedemption, StampTransaction } from '@/types';
 import { formatDateTimeIST } from '@/lib/timezone';
-import { resolveStampRewardRule } from '@/lib/utils';
+import { resolveStampRewardRule, isAdminRole } from '@/lib/utils';
 import { useToast } from '@/components/Toast';
 import { BrandMark } from '@/components/BrandMark';
 import { TopLayerSheet } from '@/components/TopLayerSheet';
@@ -44,9 +45,52 @@ export default function LoyaltyPage() {
   const [startingOver, setStartingOver] = useState(false);
   const [qrSheetOpen, setQrSheetOpen] = useState(false);
   const [claimSheetReward, setClaimSheetReward] = useState<RewardRedemption | null>(null);
+  const [milestonePopup, setMilestonePopup] = useState<{
+    added: number;
+    current: number;
+    threshold: number;
+  } | null>(null);
+  const prevLifetimeStampsRef = useRef<number | null>(null);
+
+  const isAdmin = isAdminRole(profile?.role);
+  const { threshold, rewardLabel } = resolveStampRewardRule(settings, rewards);
+
+  // When staff scans the customer QR and issues a stamp, close the QR sheet & celebrate live
+  useEffect(() => {
+    if (!loyalty || isAdmin) return;
+    const nextLifetime = loyalty.lifetimeStamps ?? 0;
+    const prevLifetime = prevLifetimeStampsRef.current;
+
+    if (prevLifetime === null) {
+      prevLifetimeStampsRef.current = nextLifetime;
+      return;
+    }
+
+    if (nextLifetime > prevLifetime) {
+      const added = nextLifetime - prevLifetime;
+      prevLifetimeStampsRef.current = nextLifetime;
+      const t = setTimeout(() => {
+        setQrSheetOpen(false);
+        setMilestonePopup({
+          added,
+          current: loyalty.currentCycleStamps ?? 0,
+          threshold,
+        });
+      }, 0);
+      return () => clearTimeout(t);
+    }
+
+    prevLifetimeStampsRef.current = nextLifetime;
+  }, [loyalty, isAdmin, threshold]);
 
   useEffect(() => {
-    if (!profile) {
+    if (!milestonePopup) return;
+    const timer = setTimeout(() => setMilestonePopup(null), 9000);
+    return () => clearTimeout(timer);
+  }, [milestonePopup]);
+
+  useEffect(() => {
+    if (!profile || isAdmin) {
       return;
     }
     let cancelled = false;
@@ -81,7 +125,7 @@ export default function LoyaltyPage() {
     return () => {
       cancelled = true;
     };
-  }, [profile, getToken, loyalty?.updatedAt, showToast]);
+  }, [profile, isAdmin, getToken, loyalty?.updatedAt, showToast]);
 
   const handleRotateQr = async () => {
     setRotating(true);
@@ -169,15 +213,51 @@ export default function LoyaltyPage() {
     }
   };
 
-  const { threshold, rewardLabel } = resolveStampRewardRule(settings, rewards);
-
   if (
     loading ||
     catalogLoading ||
     (firebaseUser && syncingProfile && !profile) ||
-    (profile && fetchingHistory)
+    (profile && !isAdmin && fetchingHistory)
   ) {
     return <LoyaltyPageSkeleton stampCount={threshold} />;
+  }
+
+  if (profile && isAdmin) {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-12 sm:py-16">
+        <div className="rounded-3xl border border-[#8C5214]/25 bg-[#FCF5EB] p-6 sm:p-10 text-center space-y-5 shadow-xs">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#45030D] text-[#E2AA58]">
+            <ShieldCheck className="w-7 h-7" />
+          </div>
+          <div className="space-y-2">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#8C5214]">
+              Administrator Account
+            </p>
+            <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#2B0E12]">
+              Customer Loyalty Card Disabled
+            </h1>
+            <p className="text-sm text-[#6A4B42] max-w-md mx-auto">
+              Personal stamp cards, reward claims, and customer orders are disabled for admin accounts. Use the management tools below to oversee loyalty rules or issue stamps to guests.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+            <Link
+              href="/admin"
+              className="inline-flex items-center gap-2 rounded-full bg-[#45030D] px-5 py-2.5 text-xs font-semibold text-[#FCF5EB] hover:bg-[#2B0E12]"
+            >
+              Open Admin Dashboard
+            </Link>
+            <Link
+              href="/staff/loyalty"
+              className="inline-flex items-center gap-2 rounded-full border border-[#8C5214]/30 bg-[#F5DFC2]/70 px-5 py-2.5 text-xs font-semibold text-[#2B0E12] hover:bg-[#EAD0AE]"
+            >
+              <QrCode className="w-4 h-4 text-[#8C5214]" />
+              Open Stamp Desk
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   if (!settings.loyaltyEnabled) {
@@ -845,6 +925,104 @@ export default function LoyaltyPage() {
                 className="w-full min-h-[46px] rounded-full bg-[#45030D] px-5 py-2.5 text-xs font-semibold text-[#FCF5EB] hover:bg-[#2B0E12] tap-press"
               >
                 Done
+              </button>
+            </div>
+          </div>
+        )}
+      </TopLayerSheet>
+
+      {/* Live Stamp Added Milestone Popup (triggers when staff scans Counter QR) */}
+      <TopLayerSheet
+        open={Boolean(milestonePopup)}
+        onClose={() => setMilestonePopup(null)}
+        ariaLabel="Badge added to your milestone"
+        dialogClassName="p-4 sm:p-6 bg-[#2B0E12]/60 backdrop-blur-sm"
+        panelClassName="w-full max-w-sm overflow-hidden rounded-3xl border border-[#E2AA58]/50 bg-[#FCF5EB] text-center shadow-[0_28px_70px_-14px_rgba(43,14,18,0.55)]"
+      >
+        {milestonePopup && (
+          <div>
+            <div className="relative overflow-hidden bg-[#45030D] px-6 pt-7 pb-6 text-[#FCF5EB]">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 overflow-hidden"
+              >
+                <span className="animate-confetti-float absolute top-4 left-8 h-2 w-2 rounded-full bg-[#E2AA58]" />
+                <span
+                  className="animate-confetti-float absolute top-6 right-10 h-2.5 w-2.5 rounded-sm bg-[#F5DFC2]/80"
+                  style={{ animationDelay: '300ms' }}
+                />
+                <span
+                  className="animate-confetti-float absolute bottom-5 left-1/4 h-2 w-2 rounded-full bg-[#E2AA58]"
+                  style={{ animationDelay: '600ms' }}
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setMilestonePopup(null)}
+                className="absolute top-3.5 right-3.5 flex h-8 w-8 items-center justify-center rounded-full bg-[#FCF5EB]/10 text-[#FCF5EB] hover:bg-[#FCF5EB]/20"
+                aria-label="Close milestone popup"
+              >
+                <X className="w-4 h-4" />
+              </button>
+
+              <div className="relative mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#E2AA58] text-[#2B0E12] shadow-lg animate-stamp-celebrate">
+                {milestonePopup.current >= milestonePopup.threshold ? (
+                  <Gift className="w-8 h-8" />
+                ) : (
+                  <Award className="w-8 h-8" />
+                )}
+              </div>
+
+              <p className="relative mt-4 text-[10px] font-bold uppercase tracking-[0.18em] text-[#E2AA58]">
+                +{milestonePopup.added} Stamp{milestonePopup.added > 1 ? 's' : ''} Verified
+              </p>
+              <h3 className="relative mt-1 font-display text-2xl sm:text-3xl font-semibold leading-tight text-[#FCF5EB]">
+                Badge Added to Your Milestone!
+              </h3>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs font-semibold">
+                  <span className="text-[#6A4B42]">Milestone Progress</span>
+                  <span className="font-mono text-[#45030D]">
+                    {Math.min(milestonePopup.current, milestonePopup.threshold)}/{milestonePopup.threshold}
+                  </span>
+                </div>
+                <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#EAD0AE]">
+                  <div
+                    className="h-full rounded-full bg-[#45030D] transition-all duration-500"
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        Math.round(
+                          (milestonePopup.current / Math.max(1, milestonePopup.threshold)) * 100
+                        )
+                      )}%`,
+                    }}
+                  />
+                </div>
+                <p className="text-xs text-[#6A4B42] pt-1">
+                  {milestonePopup.current >= milestonePopup.threshold
+                    ? `All stamps collected! Your ${rewardLabel} is ready to claim.`
+                    : `${Math.max(
+                        0,
+                        milestonePopup.threshold - milestonePopup.current
+                      )} more stamp${
+                        milestonePopup.threshold - milestonePopup.current === 1 ? '' : 's'
+                      } to unlock ${rewardLabel}.`}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setMilestonePopup(null)}
+                className="w-full min-h-[46px] rounded-full bg-[#45030D] px-5 py-2.5 text-sm font-semibold text-[#FCF5EB] shadow-md hover:bg-[#2B0E12] tap-press"
+              >
+                {milestonePopup.current >= milestonePopup.threshold
+                  ? 'View My Reward'
+                  : 'Awesome!'}
               </button>
             </div>
           </div>

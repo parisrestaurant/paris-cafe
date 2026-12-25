@@ -27,7 +27,12 @@ import { PhoneOtpVerification } from '@/components/PhoneOtpVerification';
 import { UserAvatar } from '@/components/UserAvatar';
 import { AuthGateCard, ProfilePageSkeleton } from '@/components/PageSkeletons';
 import { useToast } from '@/components/Toast';
-import { formatINR, getOrderCancellationSummary, resolveStampRewardRule } from '@/lib/utils';
+import {
+  formatINR,
+  getOrderCancellationSummary,
+  isAdminRole,
+  resolveStampRewardRule,
+} from '@/lib/utils';
 import { formatDateTimeIST } from '@/lib/timezone';
 import { OrderStatus } from '@/types';
 
@@ -171,6 +176,7 @@ export default function ProfilePage() {
     );
   }
 
+  const isAdmin = isAdminRole(profile.role);
   const { threshold: rewardThreshold } = resolveStampRewardRule(settings, rewards);
   const stepIndex = latestOrder ? PROGRESS_STEPS.indexOf(latestOrder.status) : -1;
   const cancellationInfo = latestOrder ? getOrderCancellationSummary(latestOrder) : null;
@@ -409,7 +415,8 @@ export default function ProfilePage() {
         </form>
       )}
 
-      {/* Live Order Status */}
+      {/* Live Order Status (Customers Only) */}
+      {!isAdmin && (
       <div className="rounded-2xl sm:rounded-3xl border border-[#8C5214]/20 bg-[#FCF5EB] p-4 sm:p-6 space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -547,6 +554,7 @@ export default function ProfilePage() {
           </div>
         )}
       </div>
+      )}
 
       {/* Contact & Loyalty Grid */}
       <div className="grid gap-4 sm:gap-6 md:grid-cols-2">
@@ -560,6 +568,45 @@ export default function ProfilePage() {
           <PhoneOtpVerification />
         </div>
 
+        {isAdmin ? (
+          <div className="rounded-2xl sm:rounded-3xl border border-[#8C5214]/20 bg-[#FCF5EB] p-4 sm:p-6 flex flex-col justify-between gap-4">
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-[#45030D]" />
+                <h2 className="font-display text-xl font-semibold text-[#2B0E12]">
+                  Administrator Workspace
+                </h2>
+              </div>
+              <p className="text-xs text-[#6A4B42] leading-relaxed">
+                Customer ordering and personal loyalty cards are disabled for admin accounts. Use the operational portals below to manage Paris Cafe.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <Link
+                href="/admin"
+                className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#45030D] px-4 py-2.5 text-xs font-semibold text-[#FCF5EB]"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                Admin Dashboard
+              </Link>
+              <Link
+                href="/kot"
+                className="inline-flex items-center justify-center gap-1.5 rounded-full border border-[#8C5214]/25 bg-[#F5DFC2]/60 px-4 py-2.5 text-xs font-semibold text-[#2B0E12]"
+              >
+                <ChefHat className="w-3.5 h-3.5" />
+                Kitchen KOT
+              </Link>
+              <Link
+                href="/staff/loyalty"
+                className="inline-flex items-center justify-center gap-1.5 rounded-full border border-[#8C5214]/25 bg-[#F5DFC2]/60 px-4 py-2.5 text-xs font-semibold text-[#2B0E12]"
+              >
+                <Award className="w-3.5 h-3.5" />
+                Stamp Desk
+              </Link>
+            </div>
+          </div>
+        ) : (
         <div className="rounded-2xl sm:rounded-3xl border border-[#8C5214]/20 bg-[#FCF5EB] p-4 sm:p-6 flex flex-col justify-between gap-4">
           <div className="space-y-3">
             <div className="flex items-center gap-2">
@@ -605,6 +652,7 @@ export default function ProfilePage() {
             </Link>
           </div>
         </div>
+        )}
       </div>
     </div>
   );

@@ -97,3 +97,7 @@ export function resolveStampRewardRule(
 
   return { threshold, rewardLabel, primaryReward };
 }
+
+export function isAdminRole(role?: string | null): boolean {
+  return role === 'super_admin' || role === 'admin';
+}

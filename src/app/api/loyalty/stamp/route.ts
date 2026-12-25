@@ -18,7 +18,7 @@ import {
   StampTransaction,
   UserProfile,
 } from '@/types';
-import { generateShortCode, getDayKey, resolveStampRewardRule } from '@/lib/utils';
+import { generateShortCode, getDayKey, isAdminRole, resolveStampRewardRule } from '@/lib/utils';
 
 const IssueStampSchema = z.object({
   userId: z.string().min(1).optional(),
@@ -112,6 +112,12 @@ export async function POST(request: NextRequest) {
         throw new AuthError('Customer account does not exist.', 404);
       }
       const targetUser = targetUserSnap.data() as UserProfile;
+      if (isAdminRole(targetUser.role)) {
+        throw new AuthError(
+          'Loyalty stamps are disabled for administrator accounts.',
+          403
+        );
+      }
       if (targetUser.status === 'suspended') {
         throw new AuthError('Customer account is suspended.', 403);
       }

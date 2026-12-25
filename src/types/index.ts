@@ -273,6 +273,7 @@ export interface CafeSettings {
 
   // Operations & Charges
   orderingEnabled: boolean;
+  orderingPausedMessage?: string;
   menuAvailable: boolean;
   operatingHoursText: string;
   openTime: string;

@@ -19,7 +19,7 @@ import {
   OrderLineItem,
   SelectedCustomization,
 } from '@/types';
-import { generateShortCode } from '@/lib/utils';
+import { generateShortCode, isAdminRole } from '@/lib/utils';
 import { getPetpoojaConfig, pushOrderToPetpooja } from '@/lib/server/petpooja';
 
 const OrderItemInputSchema = z.object({
@@ -83,6 +83,13 @@ export async function POST(request: NextRequest) {
   try {
     const ctx = await verifyRequestAuth(request);
 
+    if (isAdminRole(ctx.user.role)) {
+      throw new AuthError(
+        'Order placement is disabled for administrator accounts. Please use a customer account to place orders.',
+        403
+      );
+    }
+
     if (!ctx.user.phoneNumber) {
       throw new AuthError(
         'Please enter your mobile number before placing an order.',
@@ -133,7 +140,8 @@ export async function POST(request: NextRequest) {
 
       if (!settings.orderingEnabled || !settings.menuAvailable) {
         throw new AuthError(
-          'Online ordering is currently paused at Paris Cafe. Please check with our counter staff.',
+          settings.orderingPausedMessage?.trim() ||
+            'Online ordering is currently paused at Paris Cafe. Please check with our counter staff.',
           400
         );
       }

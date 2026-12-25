@@ -22,7 +22,7 @@ import {
 import { useCart } from '@/context/CartContext';
 import { useCatalog } from '@/context/CatalogContext';
 import { useAuth } from '@/context/AuthContext';
-import { formatINR } from '@/lib/utils';
+import { formatINR, isAdminRole } from '@/lib/utils';
 import { VegBadge } from '@/components/MenuItemCard';
 import { PhoneOtpVerification } from '@/components/PhoneOtpVerification';
 import { SkeletonBox } from '@/components/PageSkeletons';
@@ -67,6 +67,7 @@ export default function CartPage() {
   const hasScannedTable = Boolean(
     tableInfo?.verifiedByQr && tableInfo?.tableToken && tableInfo?.tableNumber
   );
+  const isAdmin = isAdminRole(profile?.role);
   const dineInNeedsTableScan = orderType === 'dine_in' && !hasScannedTable;
 
   useEffect(() => {
@@ -272,10 +273,28 @@ export default function CartPage() {
         </span>
       </div>
 
-      {!settings.orderingEnabled && (
+      {isAdmin && (
+        <div className="mb-4 sm:mb-6 rounded-2xl border border-[#45030D]/25 bg-[#FCF5EB] p-3.5 sm:p-4 text-xs sm:text-sm text-[#2B0E12] flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <AlertTriangle className="w-4 h-4 sm:w-5 sm:h-5 text-[#45030D] shrink-0" />
+            <span>Order placement is disabled for administrator accounts.</span>
+          </div>
+          <Link
+            href="/admin"
+            className="rounded-full bg-[#45030D] px-3.5 py-1.5 text-xs font-semibold text-[#FCF5EB] shrink-0"
+          >
+            Admin Dashboard
+          </Link>
+        </div>
+      )}
+
+      {!isAdmin && !settings.orderingEnabled && (
         <div className="mb-4 sm:mb-6 rounded-2xl border border-amber-300 bg-amber-50 p-3.5 sm:p-4 text-xs sm:text-sm text-amber-900 flex items-center gap-2.5">
           <AlertTriangle className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
-          <span>Online ordering is currently paused at Paris Cafe. Please speak with our counter team.</span>
+          <span>
+            {settings.orderingPausedMessage?.trim() ||
+              'Online ordering is currently paused at Paris Cafe. Please speak with our counter team.'}
+          </span>
         </div>
       )}
 
@@ -660,6 +679,7 @@ export default function CartPage() {
               type="button"
               disabled={
                 placing ||
+                isAdmin ||
                 !profile ||
                 !profile.phoneNumber ||
                 dineInNeedsTableScan ||
@@ -672,6 +692,8 @@ export default function CartPage() {
               {placing && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
               {placing
                 ? 'Sending...'
+                : isAdmin
+                ? 'Disabled for Admin'
                 : dineInNeedsTableScan
                 ? 'Scan Table QR to Order'
                 : `Place Order · ${formatINR(charges.total)}`}
@@ -701,6 +723,7 @@ export default function CartPage() {
             type="button"
             disabled={
               placing ||
+              isAdmin ||
               !profile ||
               !profile.phoneNumber ||
               dineInNeedsTableScan ||
@@ -713,6 +736,8 @@ export default function CartPage() {
             {placing && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
             {placing
               ? 'Sending...'
+              : isAdmin
+              ? 'Admin Disabled'
               : dineInNeedsTableScan
               ? 'Scan Table QR'
               : !profile
@@ -720,7 +745,7 @@ export default function CartPage() {
               : !profile.phoneNumber
               ? 'Add Phone Above'
               : 'Place Order'}
-            {!placing && profile && profile.phoneNumber && !dineInNeedsTableScan && (
+            {!placing && !isAdmin && profile && profile.phoneNumber && !dineInNeedsTableScan && (
               <ArrowRight className="w-3.5 h-3.5 shrink-0" />
             )}
           </button>

@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ExternalLink, RefreshCw, Search } from 'lucide-react';
+import { ExternalLink, Loader2, RefreshCw, Search } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useCatalog } from '@/context/CatalogContext';
 import { useToast } from '@/components/Toast';
@@ -22,6 +22,8 @@ export function OrdersAdminTab() {
   const [statusFilter, setStatusFilter] = useState<'all' | OrderStatus>('all');
   const [selectedOrder, setSelectedOrder] = useState<CafeOrder | null>(null);
   const [retryingId, setRetryingId] = useState<string | null>(null);
+  const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
+  const [togglingKotKey, setTogglingKotKey] = useState<'kotSoundEnabled' | 'kotAutoAccept' | null>(null);
 
   const loadOrders = useCallback(async () => {
     try {
@@ -74,6 +76,7 @@ export function OrdersAdminTab() {
   }, [getToken]);
 
   const handleStatusChange = async (order: CafeOrder, nextStatus: OrderStatus) => {
+    if (updatingOrderId) return;
     let reason: string | undefined;
     if (nextStatus === 'Cancelled') {
       const promptReason = window.prompt(
@@ -82,39 +85,54 @@ export function OrdersAdminTab() {
       if (!promptReason || promptReason.trim().length < 3) return;
       reason = promptReason.trim();
     }
-    const token = await getToken();
-    const res = await fetch(`/api/orders/${order.id}/status`, {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ status: nextStatus, reason }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      showToast(data.error || 'Failed to update status', 'error');
-      return;
+    setUpdatingOrderId(order.id);
+    try {
+      const token = await getToken();
+      const res = await fetch(`/api/orders/${order.id}/status`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ status: nextStatus, reason }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || 'Failed to update status', 'error');
+        return;
+      }
+      showToast(`${order.orderNumber} updated to ${nextStatus}`, 'success');
+      await loadOrders();
+    } catch {
+      showToast('Network error updating status', 'error');
+    } finally {
+      setUpdatingOrderId(null);
     }
-    showToast(`${order.orderNumber} updated to ${nextStatus}`, 'success');
-    loadOrders();
   };
 
   const toggleKotSetting = async (
     key: 'kotSoundEnabled' | 'kotAutoAccept',
     val: boolean
   ) => {
-    const token = await getToken();
-    await fetch('/api/admin/settings', {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ [key]: val }),
-    });
-    await refreshCatalog();
-    showToast('KOT operational setting updated', 'success');
+    if (togglingKotKey) return;
+    setTogglingKotKey(key);
+    try {
+      const token = await getToken();
+      await fetch('/api/admin/settings', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ [key]: val }),
+      });
+      await refreshCatalog();
+      showToast('KOT operational setting updated', 'success');
+    } catch {
+      showToast('Failed to update KOT setting', 'error');
+    } finally {
+      setTogglingKotKey(null);
+    }
   };
 
   const handleRetryPetpooja = async (order: CafeOrder) => {
@@ -180,17 +198,25 @@ export function OrdersAdminTab() {
           <label className="inline-flex items-center gap-2 rounded-full border border-[#8C5214]/20 bg-[#F5DFC2] px-3.5 py-1.5 text-xs font-medium">
             <input
               type="checkbox"
+              disabled={togglingKotKey === 'kotSoundEnabled'}
               checked={settings.kotSoundEnabled}
               onChange={(e) => toggleKotSetting('kotSoundEnabled', e.target.checked)}
             />
+            {togglingKotKey === 'kotSoundEnabled' && (
+              <Loader2 className="w-3 h-3 animate-spin" />
+            )}
             KOT Sound Alerts
           </label>
           <label className="inline-flex items-center gap-2 rounded-full border border-[#8C5214]/20 bg-[#F5DFC2] px-3.5 py-1.5 text-xs font-medium">
             <input
               type="checkbox"
+              disabled={togglingKotKey === 'kotAutoAccept'}
               checked={settings.kotAutoAccept}
               onChange={(e) => toggleKotSetting('kotAutoAccept', e.target.checked)}
             />
+            {togglingKotKey === 'kotAutoAccept' && (
+              <Loader2 className="w-3 h-3 animate-spin" />
+            )}
             Auto-Accept Orders
           </label>
           <Link
@@ -310,28 +336,34 @@ export function OrdersAdminTab() {
                     </td>
                     <td className="py-3 pr-4 font-semibold">{formatINR(o.totalAmount)}</td>
                     <td className="py-3 pr-4">
-                      <select
-                        value={o.status}
-                        onChange={(e) =>
-                          handleStatusChange(o, e.target.value as OrderStatus)
-                        }
-                        className="rounded-lg border border-[#8C5214]/25 bg-[#F5DFC2] px-2.5 py-1 text-xs font-semibold"
-                      >
-                        {(
-                          [
-                            'Received',
-                            'Accepted',
-                            'Preparing',
-                            'Ready',
-                            'Completed',
-                            'Cancelled',
-                          ] as OrderStatus[]
-                        ).map((st) => (
-                          <option key={st} value={st}>
-                            {st}
-                          </option>
-                        ))}
-                      </select>
+                      <div className="inline-flex items-center gap-1.5">
+                        <select
+                          disabled={updatingOrderId === o.id}
+                          value={o.status}
+                          onChange={(e) =>
+                            handleStatusChange(o, e.target.value as OrderStatus)
+                          }
+                          className="rounded-lg border border-[#8C5214]/25 bg-[#F5DFC2] px-2.5 py-1 text-xs font-semibold disabled:opacity-60"
+                        >
+                          {(
+                            [
+                              'Received',
+                              'Accepted',
+                              'Preparing',
+                              'Ready',
+                              'Completed',
+                              'Cancelled',
+                            ] as OrderStatus[]
+                          ).map((st) => (
+                            <option key={st} value={st}>
+                              {st}
+                            </option>
+                          ))}
+                        </select>
+                        {updatingOrderId === o.id && (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-[#45030D]" />
+                        )}
+                      </div>
                     </td>
                     <td className="py-3">
                       <button

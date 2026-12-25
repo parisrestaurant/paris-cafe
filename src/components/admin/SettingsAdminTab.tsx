@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Loader2, Plus, Trash2, Upload } from 'lucide-react';
+import Link from 'next/link';
+import { QRCodeSVG } from 'qrcode.react';
+import { ExternalLink, Loader2, Plus, Trash2, Upload } from 'lucide-react';
 import { useCatalog } from '@/context/CatalogContext';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/Toast';
@@ -314,28 +316,113 @@ export function SettingsAdminTab() {
       </section>
 
       {/* Operations, Taxes & Charges */}
-      <section className="rounded-3xl border border-[#8C5214]/20 bg-[#FCF5EB] p-6 space-y-4">
-        <h2 className="font-display text-2xl font-semibold text-[#2B0E12]">
-          Operations, Taxes &amp; Charges ({form.currency} · {form.timezone})
-        </h2>
-        <div className="flex flex-wrap gap-5 text-xs font-semibold">
-          <label className="inline-flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={form.orderingEnabled}
-              onChange={(e) => setForm({ ...form, orderingEnabled: e.target.checked })}
-            />
-            Online Ordering Enabled
-          </label>
-          <label className="inline-flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={form.menuAvailable}
-              onChange={(e) => setForm({ ...form, menuAvailable: e.target.checked })}
-            />
-            Digital Menu Available
-          </label>
+      <section className="rounded-3xl border border-[#8C5214]/20 bg-[#FCF5EB] p-6 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-display text-2xl font-semibold text-[#2B0E12]">
+              App Ordering Mode &amp; Operations
+            </h2>
+            <p className="text-xs text-[#6A4B42] mt-0.5">
+              Turn online ordering off anytime to use the app strictly for Loyalty Cards, menu browsing &amp; cafe info.
+            </p>
+          </div>
+          <span
+            className={`rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wider ${
+              form.orderingEnabled
+                ? 'bg-emerald-100 text-emerald-800'
+                : 'bg-amber-100 text-amber-900'
+            }`}
+          >
+            {form.orderingEnabled ? 'Orders Active' : 'Orders Paused'}
+          </span>
         </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={form.orderingEnabled}
+            onClick={() => setForm({ ...form, orderingEnabled: !form.orderingEnabled })}
+            className={`flex items-center justify-between gap-3 rounded-2xl border p-4 text-left transition-colors ${
+              form.orderingEnabled
+                ? 'border-emerald-300 bg-emerald-50/60'
+                : 'border-amber-300 bg-amber-50/70'
+            }`}
+          >
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-[#2B0E12]">
+                Online Ordering
+              </p>
+              <p className="text-[11px] text-[#6A4B42]">
+                {form.orderingEnabled
+                  ? 'Guests can add menu items and place orders.'
+                  : 'Menu items are disabled with your paused message.'}
+              </p>
+            </div>
+            <span
+              className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors ${
+                form.orderingEnabled ? 'bg-emerald-600' : 'bg-[#8C5214]/35'
+              }`}
+            >
+              <span
+                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform mt-0.5 ${
+                  form.orderingEnabled ? 'translate-x-5' : 'translate-x-0.5'
+                }`}
+              />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={form.menuAvailable}
+            onClick={() => setForm({ ...form, menuAvailable: !form.menuAvailable })}
+            className={`flex items-center justify-between gap-3 rounded-2xl border p-4 text-left transition-colors ${
+              form.menuAvailable
+                ? 'border-[#8C5214]/25 bg-white/80'
+                : 'border-red-200 bg-red-50/60'
+            }`}
+          >
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-[#2B0E12]">
+                Digital Menu Visible
+              </p>
+              <p className="text-[11px] text-[#6A4B42]">
+                {form.menuAvailable
+                  ? 'Menu dishes & prices are visible to guests.'
+                  : 'Menu page displays a temporarily closed card.'}
+              </p>
+            </div>
+            <span
+              className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors ${
+                form.menuAvailable ? 'bg-[#45030D]' : 'bg-[#8C5214]/35'
+              }`}
+            >
+              <span
+                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform mt-0.5 ${
+                  form.menuAvailable ? 'translate-x-5' : 'translate-x-0.5'
+                }`}
+              />
+            </span>
+          </button>
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold text-[#8C5214] mb-1">
+            Message Shown When Orders Are Turned Off
+          </label>
+          <input
+            type="text"
+            value={form.orderingPausedMessage || ''}
+            onChange={(e) => setForm({ ...form, orderingPausedMessage: e.target.value })}
+            placeholder="Orders from the app are temporarily disabled. Enjoy our loyalty card & cafe info!"
+            className="w-full rounded-xl border border-[#8C5214]/25 bg-white px-3.5 py-2.5 text-sm text-[#2B0E12]"
+          />
+        </div>
+
+        <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-[#8C5214] pt-2 border-t border-[#8C5214]/15">
+          Hours, Taxes &amp; Charges ({form.currency} · {form.timezone})
+        </h3>
 
         <div className="grid gap-4 sm:grid-cols-4">
           <div>
@@ -470,6 +557,34 @@ export function SettingsAdminTab() {
             />
           </div>
         </div>
+
+        {form.googleReviewUrl?.trim() && (
+          <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-[#8C5214]/20 bg-[#F5DFC2]/50 p-4">
+            <div className="rounded-xl border border-[#8C5214]/15 bg-white p-2.5 shrink-0">
+              <QRCodeSVG
+                value={form.googleReviewUrl.trim()}
+                size={88}
+                fgColor="#2B0E12"
+                bgColor="#FFFFFF"
+              />
+            </div>
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <p className="text-sm font-semibold text-[#2B0E12]">
+                Google Review QR Code Ready
+              </p>
+              <p className="text-xs text-[#6A4B42]">
+                Open the Review page to display, download, or print the full &ldquo;Rate Us on Google&rdquo; standee QR code.
+              </p>
+              <Link
+                href="/review"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#45030D] px-3.5 py-1.5 text-xs font-semibold text-[#FCF5EB] hover:bg-[#2B0E12]"
+              >
+                Open Review Standee
+                <ExternalLink className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Homepage Offers */}

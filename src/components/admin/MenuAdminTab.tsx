@@ -24,6 +24,8 @@ export function MenuAdminTab() {
   const [catName, setCatName] = useState('');
   const [catDesc, setCatDesc] = useState('');
   const [savingCat, setSavingCat] = useState(false);
+  const [busyCatId, setBusyCatId] = useState<string | null>(null);
+  const [busyItemId, setBusyItemId] = useState<string | null>(null);
 
   const [editingItem, setEditingItem] = useState<Partial<MenuItem> | null>(null);
   const [savingItem, setSavingItem] = useState(false);
@@ -70,53 +72,82 @@ export function MenuAdminTab() {
 
   const handleMoveCategory = async (index: number, dir: -1 | 1) => {
     const targetIdx = index + dir;
-    if (targetIdx < 0 || targetIdx >= sortedCategories.length) return;
-    const copy = [...sortedCategories];
-    const [moved] = copy.splice(index, 1);
-    copy.splice(targetIdx, 0, moved);
+    if (targetIdx < 0 || targetIdx >= sortedCategories.length || busyCatId) return;
+    const movingCat = sortedCategories[index];
+    setBusyCatId(movingCat.id);
+    try {
+      const copy = [...sortedCategories];
+      const [moved] = copy.splice(index, 1);
+      copy.splice(targetIdx, 0, moved);
 
-    const order = copy.map((c, idx) => ({ id: c.id, sortOrder: idx + 1 }));
-    const token = await getToken();
-    const res = await fetch('/api/admin/menu', {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ entity: 'reorder_categories', data: { order } }),
-    });
-    if (res.ok) {
-      await refreshCatalog();
-      showToast('Category order saved', 'success');
+      const order = copy.map((c, idx) => ({ id: c.id, sortOrder: idx + 1 }));
+      const token = await getToken();
+      const res = await fetch('/api/admin/menu', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ entity: 'reorder_categories', data: { order } }),
+      });
+      if (res.ok) {
+        await refreshCatalog();
+        showToast('Category order saved', 'success');
+      } else {
+        showToast('Failed to reorder categories', 'error');
+      }
+    } finally {
+      setBusyCatId(null);
     }
   };
 
   const handleToggleCategoryActive = async (cat: MenuCategory) => {
-    const token = await getToken();
-    await fetch('/api/admin/menu', {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
-        entity: 'category',
-        id: cat.id,
-        data: { isActive: !cat.isActive },
-      }),
-    });
-    await refreshCatalog();
+    if (busyCatId) return;
+    setBusyCatId(cat.id);
+    try {
+      const token = await getToken();
+      const res = await fetch('/api/admin/menu', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          entity: 'category',
+          id: cat.id,
+          data: { isActive: !cat.isActive },
+        }),
+      });
+      if (!res.ok) {
+        showToast('Failed to update category', 'error');
+        return;
+      }
+      await refreshCatalog();
+      showToast(`${cat.name} updated`, 'success');
+    } finally {
+      setBusyCatId(null);
+    }
   };
 
   const handleDeleteCategory = async (cat: MenuCategory) => {
+    if (busyCatId) return;
     if (!window.confirm(`Delete category "${cat.name}"?`)) return;
-    const token = await getToken();
-    await fetch(`/api/admin/menu?entity=category&id=${cat.id}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    await refreshCatalog();
-    showToast(`Deleted category ${cat.name}`, 'info');
+    setBusyCatId(cat.id);
+    try {
+      const token = await getToken();
+      const res = await fetch(`/api/admin/menu?entity=category&id=${cat.id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) {
+        showToast('Failed to delete category', 'error');
+        return;
+      }
+      await refreshCatalog();
+      showToast(`Deleted category ${cat.name}`, 'info');
+    } finally {
+      setBusyCatId(null);
+    }
   };
 
   const cleanupUnsavedUrls = async (urls: string[]) => {
@@ -255,30 +286,48 @@ export function MenuAdminTab() {
   };
 
   const quickToggleItem = async (item: MenuItem, patch: Partial<MenuItem>) => {
-    const token = await getToken();
-    const res = await fetch('/api/admin/menu', {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ entity: 'item', id: item.id, data: patch }),
-    });
-    if (res.ok) {
-      await refreshCatalog();
-      showToast(`Updated ${item.name}`, 'success');
+    if (busyItemId) return;
+    setBusyItemId(item.id);
+    try {
+      const token = await getToken();
+      const res = await fetch('/api/admin/menu', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ entity: 'item', id: item.id, data: patch }),
+      });
+      if (res.ok) {
+        await refreshCatalog();
+        showToast(`Updated ${item.name}`, 'success');
+      } else {
+        showToast(`Failed to update ${item.name}`, 'error');
+      }
+    } finally {
+      setBusyItemId(null);
     }
   };
 
   const handleDeleteItem = async (item: MenuItem) => {
+    if (busyItemId) return;
     if (!window.confirm(`Delete "${item.name}" from the menu?`)) return;
-    const token = await getToken();
-    await fetch(`/api/admin/menu?entity=item&id=${item.id}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    await refreshCatalog();
-    showToast(`Removed ${item.name}`, 'info');
+    setBusyItemId(item.id);
+    try {
+      const token = await getToken();
+      const res = await fetch(`/api/admin/menu?entity=item&id=${item.id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) {
+        showToast(`Failed to remove ${item.name}`, 'error');
+        return;
+      }
+      await refreshCatalog();
+      showToast(`Removed ${item.name}`, 'info');
+    } finally {
+      setBusyItemId(null);
+    }
   };
 
   return (
@@ -313,10 +362,14 @@ export function MenuAdminTab() {
           <button
             type="submit"
             disabled={savingCat}
-            className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#45030D] px-5 py-2.5 text-xs font-semibold text-[#FCF5EB]"
+            className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#45030D] px-5 py-2.5 text-xs font-semibold text-[#FCF5EB] disabled:opacity-60 disabled:cursor-not-allowed"
           >
-            <Plus className="w-4 h-4" />
-            Add Category
+            {savingCat ? (
+              <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+            ) : (
+              <Plus className="w-4 h-4 shrink-0" />
+            )}
+            {savingCat ? 'Adding...' : 'Add Category'}
           </button>
         </form>
 
@@ -331,7 +384,7 @@ export function MenuAdminTab() {
                 <button
                   type="button"
                   onClick={() => handleMoveCategory(idx, -1)}
-                  disabled={idx === 0}
+                  disabled={idx === 0 || busyCatId !== null}
                   className="rounded-lg border border-[#8C5214]/20 p-1.5 disabled:opacity-40"
                   aria-label="Move up"
                 >
@@ -340,7 +393,7 @@ export function MenuAdminTab() {
                 <button
                   type="button"
                   onClick={() => handleMoveCategory(idx, 1)}
-                  disabled={idx === sortedCategories.length - 1}
+                  disabled={idx === sortedCategories.length - 1 || busyCatId !== null}
                   className="rounded-lg border border-[#8C5214]/20 p-1.5 disabled:opacity-40"
                   aria-label="Move down"
                 >
@@ -348,22 +401,29 @@ export function MenuAdminTab() {
                 </button>
                 <button
                   type="button"
+                  disabled={busyCatId !== null}
                   onClick={() => handleToggleCategoryActive(cat)}
-                  className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                  className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold disabled:opacity-60 ${
                     cat.isActive
                       ? 'bg-[#B16A10]/20 text-[#45030D]'
                       : 'bg-red-100 text-red-800'
                   }`}
                 >
+                  {busyCatId === cat.id && <Loader2 className="w-3 h-3 animate-spin" />}
                   {cat.isActive ? 'Visible' : 'Hidden'}
                 </button>
                 <button
                   type="button"
+                  disabled={busyCatId !== null}
                   onClick={() => handleDeleteCategory(cat)}
-                  className="rounded-lg p-1.5 text-red-600 hover:bg-red-50"
+                  className="rounded-lg p-1.5 text-red-600 hover:bg-red-50 disabled:opacity-40"
                   aria-label="Delete category"
                 >
-                  <Trash2 className="w-4 h-4" />
+                  {busyCatId === cat.id ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Trash2 className="w-4 h-4" />
+                  )}
                 </button>
               </div>
             </div>
@@ -429,22 +489,31 @@ export function MenuAdminTab() {
                     </button>
                     <button
                       type="button"
+                      disabled={busyItemId === item.id}
                       onClick={() => handleDeleteItem(item)}
-                      className="rounded-lg p-1.5 text-red-600 hover:bg-white"
+                      className="rounded-lg p-1.5 text-red-600 hover:bg-white disabled:opacity-40"
                       aria-label="Delete item"
                     >
-                      <Trash2 className="w-4 h-4" />
+                      {busyItemId === item.id ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Trash2 className="w-4 h-4" />
+                      )}
                     </button>
                   </div>
                 </div>
 
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {busyItemId === item.id && (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#45030D]" />
+                  )}
                   <button
                     type="button"
+                    disabled={busyItemId === item.id}
                     onClick={() =>
                       quickToggleItem(item, { isAvailable: !item.isAvailable })
                     }
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold disabled:opacity-50 ${
                       item.isAvailable
                         ? 'bg-[#45030D] text-white'
                         : 'bg-gray-200 text-gray-700'
@@ -454,8 +523,9 @@ export function MenuAdminTab() {
                   </button>
                   <button
                     type="button"
+                    disabled={busyItemId === item.id}
                     onClick={() => quickToggleItem(item, { isSoldOut: !item.isSoldOut })}
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold disabled:opacity-50 ${
                       item.isSoldOut
                         ? 'bg-red-600 text-white'
                         : 'bg-white border border-[#8C5214]/20 text-[#6A4B42]'
@@ -465,8 +535,9 @@ export function MenuAdminTab() {
                   </button>
                   <button
                     type="button"
+                    disabled={busyItemId === item.id}
                     onClick={() => quickToggleItem(item, { isFeatured: !item.isFeatured })}
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold disabled:opacity-50 ${
                       item.isFeatured
                         ? 'bg-[#8C5214] text-white'
                         : 'bg-white border border-[#8C5214]/20 text-[#6A4B42]'
@@ -476,8 +547,9 @@ export function MenuAdminTab() {
                   </button>
                   <button
                     type="button"
+                    disabled={busyItemId === item.id}
                     onClick={() => quickToggleItem(item, { isSpecial: !item.isSpecial })}
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold disabled:opacity-50 ${
                       item.isSpecial
                         ? 'bg-amber-600 text-white'
                         : 'bg-white border border-[#8C5214]/20 text-[#6A4B42]'
