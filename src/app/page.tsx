@@ -301,7 +301,7 @@ export default function HomePage() {
         )}
 
         {/* Today's Special Featured Dark Banner (Reference Screen 1 bottom card) */}
-        {spotlightSpecial && (
+        {settings.menuAvailable && spotlightSpecial && (
           <Link
             href="/menu?category=specials"
             className="flex items-center justify-between gap-3 rounded-3xl bg-[#45030D] p-4 text-[#FCF5EB] shadow-md tap-press"
@@ -521,7 +521,7 @@ export default function HomePage() {
       )}
 
       {/* Today's Specials */}
-      {specials.length > 0 && (
+      {settings.menuAvailable && specials.length > 0 && (
         <section className="mx-auto max-w-7xl px-3.5 sm:px-6 lg:px-8 space-y-3.5 sm:space-y-6">
           <div className="flex flex-row items-center sm:items-end justify-between gap-2 sm:gap-3 border-b border-[#8C5214]/15 pb-3 sm:pb-4">
             <div>
@@ -561,7 +561,7 @@ export default function HomePage() {
       )}
 
       {/* Featured Dishes */}
-      {featured.length > 0 && (
+      {settings.menuAvailable && featured.length > 0 && (
         <section className="mx-auto max-w-7xl px-3.5 sm:px-6 lg:px-8 space-y-3.5 sm:space-y-6">
           <div className="flex flex-row items-center sm:items-end justify-between gap-2 sm:gap-3 border-b border-[#8C5214]/15 pb-3 sm:pb-4">
             <div>

@@ -69,7 +69,7 @@ export function MenuItemCard({
   return (
     <article
       className={`group flex h-full w-full min-w-0 flex-col overflow-hidden rounded-2xl border transition-all ${
-        isUnavailable || !orderingEnabled
+        isUnavailable
           ? 'border-[#8C5214]/15 bg-[#FCF5EB]/70 opacity-80'
           : 'border-[#8C5214]/18 bg-[#FCF5EB] shadow-[0_8px_24px_-14px_rgba(43,14,18,0.16)] hover:border-[#B16A10]'
       }`}
@@ -89,9 +89,7 @@ export function MenuItemCard({
           alt={item.name}
           loading="lazy"
           className={`h-full w-full object-cover transition-transform duration-500 ${
-            isUnavailable || !orderingEnabled
-              ? 'grayscale-[35%]'
-              : 'group-hover:scale-[1.03]'
+            isUnavailable ? 'grayscale-[35%]' : 'group-hover:scale-[1.03]'
           }`}
         />
 
@@ -110,19 +108,13 @@ export function MenuItemCard({
           </span>
         )}
 
-        {isUnavailable ? (
+        {isUnavailable && (
           <div className="absolute inset-0 flex items-center justify-center bg-[#2B0E12]/45 backdrop-blur-[1px] p-2">
             <span className="rounded-full bg-[#FCF5EB] px-2.5 py-1 text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-[#2B0E12] whitespace-nowrap">
               {item.isSoldOut ? 'Sold Out' : 'Unavailable'}
             </span>
           </div>
-        ) : !orderingEnabled ? (
-          <div className="absolute inset-0 flex items-center justify-center bg-[#2B0E12]/35 backdrop-blur-[1px] p-2">
-            <span className="rounded-full bg-[#FCF5EB]/95 border border-[#8C5214]/25 px-2.5 py-1 text-[10px] sm:text-[11px] font-semibold text-[#45030D] whitespace-nowrap shadow-xs">
-              Ordering Paused
-            </span>
-          </div>
-        ) : null}
+        )}
       </div>
 
       <div className="flex flex-1 flex-col justify-between p-3 sm:p-4 min-w-0">
@@ -173,8 +165,8 @@ export function MenuItemCard({
               {item.isSoldOut ? 'Sold Out' : 'Unavailable'}
             </span>
           ) : !orderingEnabled ? (
-            <span className="rounded-full border border-[#8C5214]/25 bg-[#EAD0AE]/80 px-2.5 py-1 text-[10px] sm:text-xs font-semibold text-[#6A4B42] whitespace-nowrap">
-              Orders Off
+            <span className="rounded-full border border-[#8C5214]/25 bg-[#F5DFC2] px-2.5 py-1 text-[10px] sm:text-[11px] font-semibold text-[#45030D] whitespace-nowrap">
+              Order with Staff
             </span>
           ) : adminPreview ? (
             <span className="rounded-full border border-[#45030D]/20 bg-[#F5DFC2] px-2.5 py-1 text-[10px] sm:text-xs font-semibold text-[#45030D] whitespace-nowrap">

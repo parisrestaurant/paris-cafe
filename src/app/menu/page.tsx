@@ -86,10 +86,10 @@ function MenuContent() {
           </h1>
           <p className="text-sm text-[#6A4B42] mt-1">
             {!settings.menuAvailable
-              ? 'Menu ordering is currently paused by the cafe.'
+              ? 'The digital menu is currently hidden by the cafe.'
               : !settings.orderingEnabled
               ? settings.orderingPausedMessage?.trim() ||
-                'Online ordering is currently paused. Browse the menu, loyalty card & cafe info.'
+                'Browse our menu below and please place your order directly with our staff.'
               : 'Freshly prepared to order. Browse freely—sign in with Google & add phone only at checkout.'}
           </p>
         </div>
@@ -139,6 +139,7 @@ function MenuContent() {
       </div>
 
       {/* Sticky Search + Filter + Category Rail (Reference Screen 2) */}
+      {settings.menuAvailable && (
       <div className="sticky top-[57px] sm:top-[69px] z-30 bg-[#F5DFC2]/95 backdrop-blur-md -mx-3.5 px-3.5 pt-1.5 pb-2.5 border-b border-[#8C5214]/12 space-y-2.5 md:static md:bg-transparent md:backdrop-blur-none md:border-none md:p-0 md:m-0 md:space-y-0">
         {/* Mobile Search + Filter Icon */}
         <div className="flex md:hidden items-center gap-2">
@@ -213,6 +214,7 @@ function MenuContent() {
           ))}
         </div>
       </div>
+      )}
 
       {/* Admin Mode Notice */}
       {isAdmin && (
@@ -234,7 +236,7 @@ function MenuContent() {
         </div>
       )}
 
-      {/* Orders Paused Banner (browse-only mode for loyalty & cafe info) */}
+      {/* Orders Paused Banner (browse-only mode: menu stays visible, place order with staff) */}
       {!isAdmin && settings.menuAvailable && !settings.orderingEnabled && (
         <div className="rounded-2xl border border-[#B16A10]/35 bg-[#FCF5EB] p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
           <div className="flex items-start gap-2.5 min-w-0">
@@ -243,11 +245,11 @@ function MenuContent() {
             </span>
             <div className="min-w-0 space-y-0.5">
               <p className="text-xs sm:text-sm font-semibold text-[#2B0E12]">
-                Online Ordering Currently Paused
+                Please Place Your Order with Our Staff
               </p>
               <p className="text-[11px] sm:text-xs text-[#6A4B42] leading-relaxed">
                 {settings.orderingPausedMessage?.trim() ||
-                  'Orders from the app are temporarily disabled. You can still browse our menu, collect loyalty stamps, and view cafe details.'}
+                  'App ordering is currently paused. Feel free to browse our full menu below and place your order directly with our staff.'}
               </p>
             </div>
           </div>
@@ -263,13 +265,21 @@ function MenuContent() {
 
       {/* Menu Grid */}
       {!settings.menuAvailable ? (
-        <div className="rounded-3xl border border-[#8C5214]/20 bg-[#FCF5EB] p-10 sm:p-12 text-center space-y-2">
+        <div className="rounded-3xl border border-[#8C5214]/20 bg-[#FCF5EB] p-10 sm:p-12 text-center space-y-3">
           <h2 className="font-display text-3xl font-semibold text-[#2B0E12]">
-            Kitchen Menu Temporarily Closed
+            Menu Currently Hidden
           </h2>
-          <p className="text-sm text-[#6A4B42]">
-            Operating hours: {settings.operatingHoursText}. Please check back shortly.
+          <p className="text-sm text-[#6A4B42] max-w-md mx-auto">
+            {settings.orderingPausedMessage?.trim() ||
+              `Our digital menu is temporarily unavailable. Operating hours: ${settings.operatingHoursText}. Please check with our cafe staff.`}
           </p>
+          <Link
+            href="/loyalty"
+            className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#45030D] px-5 py-2.5 text-xs font-semibold text-[#FCF5EB] hover:bg-[#2B0E12]"
+          >
+            <Award className="w-3.5 h-3.5 text-[#E2AA58]" />
+            Open Loyalty Card
+          </Link>
         </div>
       ) : filteredItems.length === 0 ? (
         <div className="rounded-3xl border border-[#8C5214]/20 bg-[#FCF5EB] p-10 sm:p-12 text-center space-y-3">

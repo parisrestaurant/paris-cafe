@@ -6,6 +6,7 @@ import { CatalogProvider } from '@/context/CatalogContext';
 import { CartProvider } from '@/context/CartContext';
 import { ToastProvider } from '@/components/Toast';
 import { DialogProvider } from '@/components/ConfirmDialog';
+import { PwaInstallProvider } from '@/components/PwaInstallProvider';
 
 export function Providers({ children }: { children: React.ReactNode }) {
   useEffect(() => {
@@ -34,7 +35,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
       <DialogProvider>
         <AuthProvider>
           <CatalogProvider>
-            <CartProvider>{children}</CartProvider>
+            <CartProvider>
+              <PwaInstallProvider>{children}</PwaInstallProvider>
+            </CartProvider>
           </CatalogProvider>
         </AuthProvider>
       </DialogProvider>

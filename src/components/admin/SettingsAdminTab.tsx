@@ -460,7 +460,7 @@ export function SettingsAdminTab() {
               <p className="text-[11px] text-[#6A4B42]">
                 {form.orderingEnabled
                   ? 'Live for guests (admin accounts stay view-only). Saves instantly.'
-                  : 'Paused for guests. Menu items show as disabled. Saves instantly.'}
+                  : 'Browse-only: menu stays visible, guests see "Order with Staff". Saves instantly.'}
               </p>
             </div>
             <span
@@ -498,7 +498,7 @@ export function SettingsAdminTab() {
               <p className="text-[11px] text-[#6A4B42]">
                 {form.menuAvailable
                   ? 'Menu dishes & prices are visible to guests. Saves instantly.'
-                  : 'Menu page displays a temporarily closed card. Saves instantly.'}
+                  : 'Completely hides all menu items across Home & Menu pages. Saves instantly.'}
               </p>
             </div>
             <span

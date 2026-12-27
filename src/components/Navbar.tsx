@@ -27,10 +27,12 @@ import {
   Gift,
   Sparkles,
   Phone,
+  Download,
 } from 'lucide-react';
 import { BrandMark } from './BrandMark';
 import { UserAvatar } from './UserAvatar';
 import { FloatingCartBar } from './FloatingCartBar';
+import { usePwaInstall } from './PwaInstallProvider';
 import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
 import { useCatalog } from '@/context/CatalogContext';
@@ -124,6 +126,7 @@ export function Navbar() {
   const { totalItems } = useCart();
   const { settings } = useCatalog();
   const { showToast } = useToast();
+  const { isInstalled, promptInstall } = usePwaInstall();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const bellContainerRef = useRef<HTMLDivElement | null>(null);
@@ -803,6 +806,25 @@ export function Navbar() {
                     </Link>
                   );
                 })}
+
+                {!isInstalled && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      promptInstall();
+                    }}
+                    className="w-full flex min-h-[48px] items-center justify-between py-2.5 text-sm font-semibold text-[#45030D] hover:text-[#2B0E12] transition-colors tap-press"
+                  >
+                    <span className="flex items-center gap-3 min-w-0">
+                      <Download className="w-4 h-4 shrink-0 text-[#45030D]" />
+                      <span className="truncate">Install App</span>
+                    </span>
+                    <span className="rounded-full bg-[#F5DFC2] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#8C5214] shrink-0">
+                      PWA
+                    </span>
+                  </button>
+                )}
               </div>
 
               {(isKitchenOrAdmin || isStaffOrAdmin || isAdmin) && (
