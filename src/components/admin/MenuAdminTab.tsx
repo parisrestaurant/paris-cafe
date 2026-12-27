@@ -1,14 +1,17 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  Download,
   Edit3,
+  FileJson,
   Plus,
   Trash2,
   Upload,
   Loader2,
+  X,
 } from 'lucide-react';
 import { useCatalog } from '@/context/CatalogContext';
 import { useAuth } from '@/context/AuthContext';
@@ -16,6 +19,7 @@ import { useToast } from '@/components/Toast';
 import { useDialog } from '@/components/ConfirmDialog';
 import { MenuCategory, MenuItem } from '@/types';
 import { formatINR } from '@/lib/utils';
+import { MenuCategoryPlaceholder } from '@/components/MenuCategoryPlaceholder';
 
 export function MenuAdminTab() {
   const { categories, items, refreshCatalog } = useCatalog();
@@ -34,6 +38,268 @@ export function MenuAdminTab() {
   const [uploadingImg, setUploadingImg] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [unsavedUploads, setUnsavedUploads] = useState<string[]>([]);
+
+  const [importOpen, setImportOpen] = useState(false);
+  const [importText, setImportText] = useState('');
+  const [importMode, setImportMode] = useState<'upsert' | 'add_only'>('upsert');
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+
+  const importPreview = useMemo(() => {
+    const raw = importText.trim();
+    if (!raw) return null;
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return {
+        parseError: 'Invalid JSON syntax. Check commas, quotes, and brackets.',
+        rows: [],
+        addCount: 0,
+        updateCount: 0,
+        skipCount: 0,
+        invalidCount: 0,
+        newCategories: [] as string[],
+      };
+    }
+
+    const rawItems = Array.isArray(parsed)
+      ? parsed
+      : Array.isArray((parsed as { items?: unknown }).items)
+      ? ((parsed as { items: unknown[] }).items)
+      : null;
+
+    if (!rawItems) {
+      return {
+        parseError:
+          'JSON must be an array of items or an object containing an "items" array.',
+        rows: [],
+        addCount: 0,
+        updateCount: 0,
+        skipCount: 0,
+        invalidCount: 0,
+        newCategories: [] as string[],
+      };
+    }
+
+    const existingCatNames = new Set(
+      categories.map((c) => c.name.trim().toLowerCase())
+    );
+    const existingCatIds = new Set(categories.map((c) => c.id));
+    const existingCatSlugs = new Set(categories.map((c) => (c.slug || '').toLowerCase()));
+    const explicitCats = Array.isArray((parsed as { categories?: unknown }).categories)
+      ? ((parsed as { categories: Array<{ name?: string; slug?: string }> }).categories)
+      : [];
+
+    const newCatNames = new Set<string>();
+    const slugify = (v: string) =>
+      v.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+    for (const c of explicitCats) {
+      const nm = (c?.name || '').trim();
+      if (!nm) continue;
+      const sl = c?.slug ? slugify(c.slug) : slugify(nm);
+      if (!existingCatNames.has(nm.toLowerCase()) && !existingCatSlugs.has(sl)) {
+        newCatNames.add(nm);
+      }
+    }
+
+    const existingById = new Map(items.map((it) => [it.id, it]));
+    const existingByName = new Map(
+      items.map((it) => [it.name.trim().toLowerCase(), it])
+    );
+
+    const rows = rawItems.map((entry, idx) => {
+      const obj = (entry && typeof entry === 'object' ? entry : {}) as Record<
+        string,
+        unknown
+      >;
+      const name = typeof obj.name === 'string' ? obj.name.trim() : '';
+      const priceNum = Number(obj.price);
+      const id = typeof obj.id === 'string' ? obj.id.trim() : '';
+      const categoryLabel =
+        (typeof obj.categoryName === 'string' && obj.categoryName.trim()) ||
+        (typeof obj.category === 'string' && obj.category.trim()) ||
+        (typeof obj.categoryId === 'string' && obj.categoryId.trim()) ||
+        'Menu';
+      const imageUrl = typeof obj.imageUrl === 'string' ? obj.imageUrl.trim() : '';
+      const isVeg = typeof obj.isVeg === 'boolean' ? obj.isVeg : true;
+      const customizationCount = Array.isArray(obj.customizations)
+        ? obj.customizations.length
+        : 0;
+
+      const rowError = !name
+        ? 'Missing "name"'
+        : !Number.isFinite(priceNum) || priceNum < 1
+        ? 'Price must be ≥ 1'
+        : null;
+
+      const existing =
+        (id && existingById.get(id)) ||
+        (name && existingByName.get(name.toLowerCase())) ||
+        undefined;
+
+      let action: 'add' | 'update' | 'skip' | 'invalid' = 'add';
+      if (rowError) {
+        action = 'invalid';
+      } else if (existing) {
+        action = importMode === 'add_only' ? 'skip' : 'update';
+      }
+
+      const catKey = categoryLabel.toLowerCase();
+      const catSlug = slugify(categoryLabel);
+      const isNewCategory =
+        !rowError &&
+        !existingCatIds.has(categoryLabel) &&
+        !existingCatNames.has(catKey) &&
+        !existingCatSlugs.has(catSlug);
+      if (isNewCategory) {
+        newCatNames.add(categoryLabel);
+      }
+
+      return {
+        idx,
+        name: name || `Row ${idx + 1}`,
+        price: Number.isFinite(priceNum) ? priceNum : 0,
+        oldPrice: existing?.price,
+        categoryLabel,
+        isNewCategory,
+        imageUrl,
+        isVeg,
+        customizationCount,
+        action,
+        rowError,
+      };
+    });
+
+    const addCount = rows.filter((r) => r.action === 'add').length;
+    const updateCount = rows.filter((r) => r.action === 'update').length;
+    const skipCount = rows.filter((r) => r.action === 'skip').length;
+    const invalidCount = rows.filter((r) => r.action === 'invalid').length;
+
+    return {
+      parseError: null as string | null,
+      rows,
+      addCount,
+      updateCount,
+      skipCount,
+      invalidCount,
+      newCategories: Array.from(newCatNames),
+    };
+  }, [importText, importMode, categories, items]);
+
+  const handleDownloadSampleJson = () => {
+    const sample = {
+      categories: [
+        {
+          name: 'Beverages',
+          slug: 'beverages',
+          description: 'Single-origin Coorg coffee & cold brews',
+          isActive: true,
+        },
+      ],
+      items: [
+        {
+          name: 'Coorg Estate Cappuccino',
+          categoryName: 'Beverages',
+          description: 'Rich double espresso with velvety steamed milk.',
+          price: 170,
+          imageUrl: '/images/coorg-cappuccino.jpg',
+          isVeg: true,
+          isAvailable: true,
+          isSoldOut: false,
+          isFeatured: true,
+          isSpecial: false,
+          offerBadge: 'Bestseller',
+          customizations: [
+            {
+              name: 'Milk Choice',
+              required: false,
+              maxSelect: 1,
+              options: [
+                { label: 'Regular Milk', priceDelta: 0 },
+                { label: 'Oat Milk', priceDelta: 45 },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const blob = new Blob([JSON.stringify(sample, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'paris-cafe-menu-sample.json';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleJsonFilePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImportError(null);
+    try {
+      const text = await file.text();
+      JSON.parse(text);
+      setImportText(text);
+    } catch {
+      setImportError('Selected file is not valid JSON.');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleImportSubmit = async () => {
+    setImportError(null);
+    if (!importText.trim()) {
+      setImportError('Upload a .json file or paste JSON first.');
+      return;
+    }
+
+    let parsedJson: unknown;
+    try {
+      parsedJson = JSON.parse(importText);
+    } catch {
+      setImportError('Invalid JSON syntax. Please check commas, quotes, and brackets.');
+      return;
+    }
+
+    const payload = Array.isArray(parsedJson)
+      ? { mode: importMode, items: parsedJson }
+      : { ...(parsedJson as Record<string, unknown>), mode: importMode };
+
+    setImporting(true);
+    try {
+      const token = await getToken();
+      const res = await fetch('/api/admin/menu/import', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Import failed');
+
+      await refreshCatalog();
+      showToast(
+        `Imported: ${data.created} added, ${data.updated} updated${
+          data.skipped ? `, ${data.skipped} skipped` : ''
+        }`,
+        'success'
+      );
+      setImportOpen(false);
+      setImportText('');
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : 'Failed to import JSON');
+    } finally {
+      setImporting(false);
+    }
+  };
 
   const sortedCategories = [...categories].sort((a, b) => a.sortOrder - b.sortOrder);
 
@@ -465,14 +731,27 @@ export function MenuAdminTab() {
               Edit prices, mark sold out, feature dishes, or set Today&apos;s Specials
             </p>
           </div>
-          <button
-            type="button"
-            onClick={openNewItem}
-            className="inline-flex items-center gap-2 rounded-full bg-[#45030D] px-5 py-2.5 text-xs font-semibold text-[#FCF5EB]"
-          >
-            <Plus className="w-4 h-4" />
-            Add New Dish
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setImportError(null);
+                setImportOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#45030D]/25 bg-white px-4 py-2.5 text-xs font-semibold text-[#45030D] hover:bg-[#F5DFC2]"
+            >
+              <FileJson className="w-4 h-4" />
+              Import JSON
+            </button>
+            <button
+              type="button"
+              onClick={openNewItem}
+              className="inline-flex items-center gap-2 rounded-full bg-[#45030D] px-5 py-2.5 text-xs font-semibold text-[#FCF5EB]"
+            >
+              <Plus className="w-4 h-4" />
+              Add New Dish
+            </button>
+          </div>
         </div>
 
         <div className="grid gap-4 md:grid-cols-2">
@@ -481,11 +760,17 @@ export function MenuAdminTab() {
               key={item.id}
               className="rounded-2xl border border-[#8C5214]/18 bg-[#F5DFC2]/45 p-3 sm:p-4 flex gap-3 min-w-0"
             >
-              <img
-                src={item.imageUrl}
-                alt={item.name}
-                className="h-16 w-16 sm:h-20 sm:w-20 rounded-xl object-cover shrink-0 bg-[#EAD0AE]"
-              />
+              {item.imageUrl?.trim() ? (
+                <img
+                  src={item.imageUrl}
+                  alt={item.name}
+                  className="h-16 w-16 sm:h-20 sm:w-20 rounded-xl object-cover shrink-0 bg-[#EAD0AE]"
+                />
+              ) : (
+                <div className="h-16 w-16 sm:h-20 sm:w-20 rounded-xl overflow-hidden shrink-0">
+                  <MenuCategoryPlaceholder categoryName={item.categoryName} compact />
+                </div>
+              )}
               <div className="flex-1 min-w-0 space-y-2">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -850,6 +1135,277 @@ export function MenuAdminTab() {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Bulk JSON Menu Import Modal */}
+      {importOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#2B0E12]/55 backdrop-blur-xs p-4"
+          onClick={() => !importing && setImportOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-label="Import Menu JSON"
+            className="w-full max-w-2xl max-h-[90dvh] flex flex-col rounded-3xl border border-[#8C5214]/25 bg-[#FCF5EB] shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-[#8C5214]/15 px-5 py-4">
+              <div className="flex items-center gap-2 min-w-0">
+                <FileJson className="w-5 h-5 text-[#45030D] shrink-0" />
+                <div className="min-w-0">
+                  <h3 className="font-display text-2xl font-semibold text-[#2B0E12] leading-tight">
+                    Import Menu JSON
+                  </h3>
+                  <p className="text-[11px] text-[#6A4B42]">
+                    Bulk add new dishes or update existing prices, descriptions, &amp; options
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={importing}
+                onClick={() => setImportOpen(false)}
+                className="flex h-9 w-9 items-center justify-center rounded-full text-[#6A4B42] hover:bg-[#F5DFC2] shrink-0"
+                aria-label="Close import modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="overflow-y-auto p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="cursor-pointer inline-flex items-center gap-1.5 rounded-full bg-[#45030D] px-4 py-2 text-xs font-semibold text-[#FCF5EB] hover:bg-[#2B0E12]">
+                    <Upload className="w-3.5 h-3.5" />
+                    Choose .json File
+                    <input
+                      type="file"
+                      accept=".json,application/json"
+                      onChange={handleJsonFilePick}
+                      className="hidden"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleDownloadSampleJson}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#8C5214]/25 bg-white px-4 py-2 text-xs font-semibold text-[#2B0E12] hover:bg-[#F5DFC2]"
+                  >
+                    <Download className="w-3.5 h-3.5 text-[#45030D]" />
+                    Sample JSON
+                  </button>
+                </div>
+
+                <select
+                  value={importMode}
+                  onChange={(e) => setImportMode(e.target.value as 'upsert' | 'add_only')}
+                  className="rounded-full border border-[#8C5214]/25 bg-white px-3.5 py-2 text-xs font-semibold text-[#2B0E12]"
+                >
+                  <option value="upsert">Update existing &amp; add new</option>
+                  <option value="add_only">Add new only (skip matches)</option>
+                </select>
+              </div>
+
+              <textarea
+                rows={importPreview && !importPreview.parseError ? 5 : 8}
+                value={importText}
+                onChange={(e) => {
+                  setImportText(e.target.value);
+                  setImportError(null);
+                }}
+                placeholder='Paste JSON array [ { "name": "...", "price": 170, "categoryName": "Beverages" } ] or { "categories": [...], "items": [...] }'
+                className="w-full rounded-2xl border border-[#8C5214]/25 bg-white p-3.5 font-mono text-xs text-[#2B0E12] focus:border-[#45030D] focus:outline-none"
+              />
+
+              {/* Live Preview Before Import */}
+              {importPreview?.parseError && (
+                <p className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-medium text-red-700">
+                  {importPreview.parseError}
+                </p>
+              )}
+
+              {importPreview && !importPreview.parseError && (
+                <div className="space-y-2.5 rounded-2xl border border-[#8C5214]/20 bg-white/80 p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#45030D]">
+                      Preview ({importPreview.rows.length} item
+                      {importPreview.rows.length === 1 ? '' : 's'})
+                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
+                      {importPreview.addCount > 0 && (
+                        <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-emerald-800">
+                          +{importPreview.addCount} New
+                        </span>
+                      )}
+                      {importPreview.updateCount > 0 && (
+                        <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-amber-900">
+                          {importPreview.updateCount} Update
+                        </span>
+                      )}
+                      {importPreview.skipCount > 0 && (
+                        <span className="rounded-full bg-[#EAD0AE] px-2.5 py-0.5 text-[#6A4B42]">
+                          {importPreview.skipCount} Skip
+                        </span>
+                      )}
+                      {importPreview.invalidCount > 0 && (
+                        <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-red-700">
+                          {importPreview.invalidCount} Invalid
+                        </span>
+                      )}
+                      {importPreview.newCategories.length > 0 && (
+                        <span className="rounded-full bg-[#45030D]/10 px-2.5 py-0.5 text-[#45030D]">
+                          +{importPreview.newCategories.length} New Cat
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {importPreview.newCategories.length > 0 && (
+                    <p className="text-[11px] text-[#6A4B42]">
+                      New categories to create:{' '}
+                      <strong className="text-[#2B0E12]">
+                        {importPreview.newCategories.join(', ')}
+                      </strong>
+                    </p>
+                  )}
+
+                  <div className="max-h-60 overflow-y-auto divide-y divide-[#8C5214]/10 rounded-xl border border-[#8C5214]/12 bg-[#FCF5EB]">
+                    {importPreview.rows.map((row) => (
+                      <div
+                        key={`${row.idx}-${row.name}`}
+                        className={`flex items-center gap-2.5 p-2.5 text-xs ${
+                          row.action === 'invalid' ? 'bg-red-50/70' : ''
+                        }`}
+                      >
+                        <div className="h-10 w-10 rounded-lg overflow-hidden shrink-0 bg-[#EAD0AE]">
+                          {row.imageUrl ? (
+                            /* eslint-disable-next-line @next/next/no-img-element */
+                            <img
+                              src={row.imageUrl}
+                              alt={row.name}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <MenuCategoryPlaceholder
+                              categoryName={row.categoryLabel}
+                              compact
+                            />
+                          )}
+                        </div>
+
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span
+                              className={`inline-block h-2 w-2 rounded-full shrink-0 ${
+                                row.isVeg ? 'bg-emerald-700' : 'bg-amber-800'
+                              }`}
+                            />
+                            <p className="font-semibold text-[#2B0E12] truncate">
+                              {row.name}
+                            </p>
+                          </div>
+                          <p className="text-[11px] text-[#6A4B42] truncate">
+                            {row.categoryLabel}
+                            {row.isNewCategory ? ' (new)' : ''}
+                            {row.customizationCount > 0
+                              ? ` · ${row.customizationCount} option group${
+                                  row.customizationCount === 1 ? '' : 's'
+                                }`
+                              : ''}
+                            {row.rowError ? ` · ${row.rowError}` : ''}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="font-mono text-[11px] font-semibold text-[#2B0E12]">
+                            {row.action === 'update' &&
+                            row.oldPrice !== undefined &&
+                            row.oldPrice !== row.price ? (
+                              <span>
+                                <span className="line-through text-[#6A4B42] mr-1">
+                                  {formatINR(row.oldPrice)}
+                                </span>
+                                {formatINR(row.price)}
+                              </span>
+                            ) : row.price > 0 ? (
+                              formatINR(row.price)
+                            ) : (
+                              '—'
+                            )}
+                          </span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                              row.action === 'add'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : row.action === 'update'
+                                ? 'bg-amber-100 text-amber-900'
+                                : row.action === 'skip'
+                                ? 'bg-[#EAD0AE] text-[#6A4B42]'
+                                : 'bg-red-100 text-red-700'
+                            }`}
+                          >
+                            {row.action}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="rounded-2xl border border-[#8C5214]/15 bg-[#F5DFC2]/45 p-3 text-[11px] text-[#4A322C] space-y-1">
+                <p className="font-semibold text-[#2B0E12]">Required fields per item:</p>
+                <p>
+                  <code className="rounded bg-white px-1 py-0.5">name</code> (string) and{' '}
+                  <code className="rounded bg-white px-1 py-0.5">price</code> (number ≥ 1).
+                  Matching existing items works by{' '}
+                  <code className="rounded bg-white px-1 py-0.5">id</code> or case-insensitive{' '}
+                  <code className="rounded bg-white px-1 py-0.5">name</code>. Missing categories are auto-created from{' '}
+                  <code className="rounded bg-white px-1 py-0.5">categoryName</code>.
+                </p>
+              </div>
+
+              {importError && (
+                <p className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-medium text-red-700">
+                  {importError}
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 border-t border-[#8C5214]/15 px-5 py-3.5 bg-[#F5DFC2]/30">
+              <button
+                type="button"
+                disabled={importing}
+                onClick={() => setImportOpen(false)}
+                className="rounded-full px-4 py-2 text-xs font-semibold text-[#6A4B42] disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={
+                  importing ||
+                  !importPreview ||
+                  Boolean(importPreview.parseError) ||
+                  importPreview.invalidCount > 0 ||
+                  importPreview.addCount + importPreview.updateCount === 0
+                }
+                onClick={handleImportSubmit}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#45030D] px-6 py-2.5 text-xs font-semibold text-[#FCF5EB] hover:bg-[#2B0E12] disabled:opacity-50"
+              >
+                {importing && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                {importing
+                  ? 'Importing...'
+                  : importPreview &&
+                    !importPreview.parseError &&
+                    importPreview.addCount + importPreview.updateCount > 0
+                  ? `Import ${importPreview.addCount + importPreview.updateCount} Item${
+                      importPreview.addCount + importPreview.updateCount === 1 ? '' : 's'
+                    }`
+                  : 'Import Menu'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

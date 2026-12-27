@@ -1066,17 +1066,21 @@ export default function KotDashboardPage() {
         )}
       </div>
 
-      {/* Dedicated Print KOT Receipt */}
+      {/* Dedicated Full-Width Thermal KOT Receipt */}
       {printTicket && (
-        <div className="hidden print-only p-6 font-mono text-xs text-black max-w-sm mx-auto">
-          <div className="text-center border-b border-dashed border-black pb-3 mb-3">
-            <BrandMark variant="mono-print" className="w-12 h-12 mx-auto mb-1" />
-            <p className="text-base font-bold">{settings.businessName.toUpperCase()}</p>
-            <p>KITCHEN ORDER TICKET</p>
-            <p className="text-lg font-bold mt-1">{printTicket.orderNumber}</p>
-            <p>{formatTimeIST(printTicket.createdAt)}</p>
+        <div className="hidden print-only kot-print-receipt font-mono text-[12px] leading-snug text-black w-full">
+          <div className="text-center border-b border-dashed border-black pb-2 mb-2">
+            <BrandMark variant="mono-print" className="w-11 h-11 mx-auto mb-1" />
+            <p className="text-[15px] font-bold tracking-wide">
+              {settings.businessName.toUpperCase()}
+            </p>
+            <p className="text-[11px]">KITCHEN ORDER TICKET</p>
+            <p className="text-[20px] font-bold leading-tight mt-1">
+              {printTicket.orderNumber}
+            </p>
+            <p className="text-[11px]">{formatTimeIST(printTicket.createdAt)}</p>
           </div>
-          <div className="border-b border-dashed border-black pb-2 mb-2 space-y-0.5">
+          <div className="border-b border-dashed border-black pb-2 mb-2 space-y-0.5 text-[11px]">
             <p>
               <strong>Type:</strong>{' '}
               {printTicket.orderType === 'dine_in'
@@ -1090,29 +1094,30 @@ export default function KotDashboardPage() {
               <strong>Phone:</strong> {printTicket.customerPhone}
             </p>
           </div>
-          <div className="border-b border-dashed border-black pb-3 mb-3 space-y-2">
+          <div className="border-b border-dashed border-black pb-2 mb-2 space-y-1.5">
             {printTicket.items
               .filter((item) => !item.cancelled)
               .map((item, i) => (
-                <div key={i}>
-                  <p className="font-bold">
+                <div key={i} className="w-full">
+                  <p className="font-bold text-[12px]">
                     {item.quantity} x {item.name} ({item.isVeg ? 'VEG' : 'NON-VEG'})
                   </p>
                   {item.selectedCustomizations?.length > 0 && (
-                    <p className="pl-3">
+                    <p className="pl-2 text-[11px]">
                       + {item.selectedCustomizations.map((c) => c.optionLabel).join(', ')}
                     </p>
                   )}
-                  {item.notes && <p className="pl-3">Note: {item.notes}</p>}
+                  {item.notes && <p className="pl-2 text-[11px]">Note: {item.notes}</p>}
                 </div>
               ))}
           </div>
           {printTicket.notes && (
-            <p className="border-b border-dashed border-black pb-2 mb-2">
+            <p className="border-b border-dashed border-black pb-2 mb-2 text-[11px]">
               <strong>Order Note:</strong> {printTicket.notes}
             </p>
           )}
-          <p className="text-center">--- END OF KOT ---</p>
+          <p className="text-center text-[11px] font-semibold">--- END OF KOT ---</p>
+          <p className="text-center text-[10px] mt-1 tracking-wide">A Product By Aurex</p>
         </div>
       )}
     </>

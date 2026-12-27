@@ -1,11 +1,12 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { Plus, Minus, Sparkles, SlidersHorizontal } from 'lucide-react';
 import { MenuItem } from '@/types';
 import { formatINR } from '@/lib/utils';
 import { useCart } from '@/context/CartContext';
 import { useToast } from '@/components/Toast';
+import { MenuCategoryPlaceholder } from '@/components/MenuCategoryPlaceholder';
 
 interface MenuItemCardProps {
   item: MenuItem;
@@ -38,6 +39,8 @@ export function MenuItemCard({
 }: MenuItemCardProps) {
   const { items: cartItems, addItem, updateQuantity } = useCart();
   const { showToast } = useToast();
+  const [imgFailed, setImgFailed] = useState(false);
+  const showImage = Boolean(item.imageUrl?.trim()) && !imgFailed;
 
   const isUnavailable = !item.isAvailable || item.isSoldOut;
   const canOrder = !isUnavailable && orderingEnabled && !adminPreview;
@@ -84,14 +87,22 @@ export function MenuItemCard({
           }
         }}
       >
-        <img
-          src={item.imageUrl || '/images/coorg-cappuccino.jpg'}
-          alt={item.name}
-          loading="lazy"
-          className={`h-full w-full object-cover transition-transform duration-500 ${
-            isUnavailable ? 'grayscale-[35%]' : 'group-hover:scale-[1.03]'
-          }`}
-        />
+        {showImage ? (
+          <img
+            src={item.imageUrl}
+            alt={item.name}
+            loading="lazy"
+            onError={() => setImgFailed(true)}
+            className={`h-full w-full object-cover transition-transform duration-500 ${
+              isUnavailable ? 'grayscale-[35%]' : 'group-hover:scale-[1.03]'
+            }`}
+          />
+        ) : (
+          <MenuCategoryPlaceholder
+            categoryName={item.categoryName}
+            className={isUnavailable ? 'grayscale-[35%]' : ''}
+          />
+        )}
 
         {badgeText && (
           <div className="absolute top-2 left-2 sm:top-3 sm:left-3">

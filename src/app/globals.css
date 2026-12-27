@@ -234,16 +234,43 @@ body {
   border-bottom-right-radius: 1.25rem;
 }
 
-/* Clean browser print rules for KOT receipts */
+/* Clean browser print rules for thermal KOT receipts */
 @media print {
-  body {
+  @page {
+    size: auto;
+    margin: 0mm;
+  }
+  html,
+  body,
+  body > div,
+  main {
+    height: auto !important;
+    min-height: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    display: block !important;
+    overflow: visible !important;
     background: #ffffff !important;
     color: #000000 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
   .no-print {
     display: none !important;
   }
   .print-only {
     display: block !important;
+  }
+  .kot-print-receipt {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 2mm 2.5mm 3mm 2.5mm !important;
+    box-sizing: border-box !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    page-break-after: avoid;
   }
 }
