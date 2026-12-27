@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
       db.collection('reward_redemptions').limit(200).get().catch(() => ({ docs: [] })),
       db.collection('staff').limit(200).get().catch(() => ({ docs: [] })),
       getAdminAuth()
-        .listUsers(500)
+        .then((auth) => auth.listUsers(500))
         .catch(() => ({ users: [] })),
     ]);
 

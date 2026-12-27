@@ -50,8 +50,8 @@ function getAdminApp(): App {
   return adminApp;
 }
 
-export function getAdminAuth(): Auth {
-  const { getAuth } = require('firebase-admin/auth') as typeof import('firebase-admin/auth');
+export async function getAdminAuth(): Promise<Auth> {
+  const { getAuth } = await import('firebase-admin/auth');
   return getAuth(getAdminApp());
 }
 

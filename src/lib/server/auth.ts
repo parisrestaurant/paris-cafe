@@ -53,28 +53,23 @@ export async function verifyRequestAuth(request: NextRequest): Promise<Authentic
   }
 
   let decoded: DecodedIdToken;
-  try {
-    decoded = await getAdminAuth().verifyIdToken(idToken);
-  } catch (err) {
-    const errCode = (err as { code?: string })?.code || '';
-    console.warn(
-      'verifyIdToken failed:',
-      errCode,
-      (err as Error)?.message || err
-    );
-
-    if (process.env.FIREBASE_AUTH_EMULATOR_HOST) {
+  if (process.env.FIREBASE_AUTH_EMULATOR_HOST) {
+    try {
+      const adminAuth = await getAdminAuth();
+      decoded = await adminAuth.verifyIdToken(idToken);
+    } catch (err) {
+      const errCode = (err as { code?: string })?.code || '';
+      console.warn('emulator verifyIdToken failed:', errCode, (err as Error)?.message || err);
       throw new AuthError(`Invalid or expired authentication token (${errCode || 'emulator'})`, 401);
     }
-
+  } else {
     try {
       const { verifyFirebaseIdTokenDirect } = await import('@/lib/server/firebase-jwt');
       decoded = await verifyFirebaseIdTokenDirect(idToken);
-    } catch (fallbackErr) {
-      const fallbackMsg =
-        fallbackErr instanceof Error ? fallbackErr.message : 'Verification failed';
-      console.warn('verifyFirebaseIdTokenDirect failed:', fallbackMsg);
-      throw new AuthError(`Invalid or expired authentication token (${fallbackMsg})`, 401);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Verification failed';
+      console.warn('verifyFirebaseIdTokenDirect failed:', msg);
+      throw new AuthError(`Invalid or expired authentication token (${msg})`, 401);
     }
   }
 
