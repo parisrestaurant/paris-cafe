@@ -6,6 +6,7 @@ import { ExternalLink, Loader2, RefreshCw, Search } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useCatalog } from '@/context/CatalogContext';
 import { useToast } from '@/components/Toast';
+import { useDialog } from '@/components/ConfirmDialog';
 import { CafeOrder, OrderStatus } from '@/types';
 import { formatINR } from '@/lib/utils';
 import { formatDateTimeIST } from '@/lib/timezone';
@@ -15,6 +16,7 @@ export function OrdersAdminTab() {
   const { getToken } = useAuth();
   const { settings, refreshCatalog } = useCatalog();
   const { showToast } = useToast();
+  const { prompt } = useDialog();
 
   const [orders, setOrders] = useState<CafeOrder[]>([]);
   const [loading, setLoading] = useState(true);
@@ -79,11 +81,15 @@ export function OrdersAdminTab() {
     if (updatingOrderId) return;
     let reason: string | undefined;
     if (nextStatus === 'Cancelled') {
-      const promptReason = window.prompt(
-        `Enter reason for cancelling ${order.orderNumber}:`
-      );
-      if (!promptReason || promptReason.trim().length < 3) return;
-      reason = promptReason.trim();
+      const promptReason = await prompt({
+        title: `Cancel ${order.orderNumber}`,
+        message: 'Provide a short reason for cancelling this order. This is recorded in the order history.',
+        placeholder: 'e.g., Item unavailable / Guest requested cancellation',
+        confirmLabel: 'Cancel Order',
+        minLength: 3,
+      });
+      if (!promptReason) return;
+      reason = promptReason;
     }
     setUpdatingOrderId(order.id);
     try {

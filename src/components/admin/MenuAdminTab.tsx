@@ -13,6 +13,7 @@ import {
 import { useCatalog } from '@/context/CatalogContext';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/Toast';
+import { useDialog } from '@/components/ConfirmDialog';
 import { MenuCategory, MenuItem } from '@/types';
 import { formatINR } from '@/lib/utils';
 
@@ -20,6 +21,7 @@ export function MenuAdminTab() {
   const { categories, items, refreshCatalog } = useCatalog();
   const { getToken } = useAuth();
   const { showToast } = useToast();
+  const { confirm } = useDialog();
 
   const [catName, setCatName] = useState('');
   const [catDesc, setCatDesc] = useState('');
@@ -131,7 +133,13 @@ export function MenuAdminTab() {
 
   const handleDeleteCategory = async (cat: MenuCategory) => {
     if (busyCatId) return;
-    if (!window.confirm(`Delete category "${cat.name}"?`)) return;
+    const ok = await confirm({
+      title: 'Delete Category?',
+      message: `Delete category "${cat.name}" from your menu?`,
+      confirmLabel: 'Delete',
+      tone: 'danger',
+    });
+    if (!ok) return;
     setBusyCatId(cat.id);
     try {
       const token = await getToken();
@@ -311,7 +319,13 @@ export function MenuAdminTab() {
 
   const handleDeleteItem = async (item: MenuItem) => {
     if (busyItemId) return;
-    if (!window.confirm(`Delete "${item.name}" from the menu?`)) return;
+    const ok = await confirm({
+      title: 'Delete Menu Dish?',
+      message: `Delete "${item.name}" from the menu? This cannot be undone.`,
+      confirmLabel: 'Delete',
+      tone: 'danger',
+    });
+    if (!ok) return;
     setBusyItemId(item.id);
     try {
       const token = await getToken();
@@ -333,9 +347,9 @@ export function MenuAdminTab() {
   return (
     <div className="space-y-8">
       {/* Categories Section */}
-      <section className="rounded-3xl border border-[#8C5214]/20 bg-[#FCF5EB] p-6 space-y-5">
+      <section className="rounded-3xl border border-[#8C5214]/20 bg-[#FCF5EB] p-4 sm:p-6 space-y-5 overflow-hidden">
         <div>
-          <h2 className="font-display text-2xl font-semibold text-[#2B0E12]">
+          <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#2B0E12]">
             Menu Categories &amp; Order
           </h2>
           <p className="text-xs text-[#6A4B42]">
@@ -350,19 +364,19 @@ export function MenuAdminTab() {
             value={catName}
             onChange={(e) => setCatName(e.target.value)}
             placeholder="Category name (e.g. Pastries)"
-            className="rounded-xl border border-[#8C5214]/25 bg-[#F5DFC2]/50 px-3.5 py-2.5 text-sm"
+            className="w-full min-w-0 rounded-xl border border-[#8C5214]/25 bg-[#F5DFC2]/50 px-3.5 py-2.5 text-sm"
           />
           <input
             type="text"
             value={catDesc}
             onChange={(e) => setCatDesc(e.target.value)}
             placeholder="Short description"
-            className="rounded-xl border border-[#8C5214]/25 bg-[#F5DFC2]/50 px-3.5 py-2.5 text-sm"
+            className="w-full min-w-0 rounded-xl border border-[#8C5214]/25 bg-[#F5DFC2]/50 px-3.5 py-2.5 text-sm"
           />
           <button
             type="submit"
             disabled={savingCat}
-            className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#45030D] px-5 py-2.5 text-xs font-semibold text-[#FCF5EB] disabled:opacity-60 disabled:cursor-not-allowed"
+            className="w-full inline-flex items-center justify-center gap-1.5 rounded-full bg-[#45030D] px-5 py-2.5 text-xs font-semibold text-[#FCF5EB] disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {savingCat ? (
               <Loader2 className="w-4 h-4 animate-spin shrink-0" />
@@ -375,12 +389,21 @@ export function MenuAdminTab() {
 
         <div className="divide-y divide-[#8C5214]/12">
           {sortedCategories.map((cat, idx) => (
-            <div key={cat.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-sm font-semibold text-[#2B0E12]">{cat.name}</p>
-                <p className="text-xs text-[#6A4B42]">{cat.description}</p>
+            <div
+              key={cat.id}
+              className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 min-w-0"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-[#2B0E12] break-words">
+                  {cat.name}
+                </p>
+                {cat.description && (
+                  <p className="text-xs text-[#6A4B42] line-clamp-2 break-words">
+                    {cat.description}
+                  </p>
+                )}
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => handleMoveCategory(idx, -1)}
@@ -432,7 +455,7 @@ export function MenuAdminTab() {
       </section>
 
       {/* Menu Items Section */}
-      <section className="rounded-3xl border border-[#8C5214]/20 bg-[#FCF5EB] p-6 space-y-5">
+      <section className="rounded-3xl border border-[#8C5214]/20 bg-[#FCF5EB] p-4 sm:p-6 space-y-5 overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-2xl font-semibold text-[#2B0E12]">
@@ -456,12 +479,12 @@ export function MenuAdminTab() {
           {items.map((item) => (
             <div
               key={item.id}
-              className="rounded-2xl border border-[#8C5214]/18 bg-[#F5DFC2]/45 p-4 flex gap-3.5"
+              className="rounded-2xl border border-[#8C5214]/18 bg-[#F5DFC2]/45 p-3 sm:p-4 flex gap-3 min-w-0"
             >
               <img
                 src={item.imageUrl}
                 alt={item.name}
-                className="h-20 w-20 rounded-xl object-cover shrink-0 bg-[#EAD0AE]"
+                className="h-16 w-16 sm:h-20 sm:w-20 rounded-xl object-cover shrink-0 bg-[#EAD0AE]"
               />
               <div className="flex-1 min-w-0 space-y-2">
                 <div className="flex items-start justify-between gap-2">

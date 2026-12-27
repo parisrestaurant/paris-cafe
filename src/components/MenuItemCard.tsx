@@ -10,6 +10,7 @@ import { useToast } from '@/components/Toast';
 interface MenuItemCardProps {
   item: MenuItem;
   orderingEnabled?: boolean;
+  adminPreview?: boolean;
   onSelectForCustomize: (item: MenuItem) => void;
 }
 
@@ -32,12 +33,14 @@ export function VegBadge({ isVeg }: { isVeg: boolean }) {
 export function MenuItemCard({
   item,
   orderingEnabled = true,
+  adminPreview = false,
   onSelectForCustomize,
 }: MenuItemCardProps) {
   const { items: cartItems, addItem, updateQuantity } = useCart();
   const { showToast } = useToast();
 
   const isUnavailable = !item.isAvailable || item.isSoldOut;
+  const canOrder = !isUnavailable && orderingEnabled && !adminPreview;
   const hasCustomizations = (item.customizations || []).length > 0;
   const simpleCartLine = cartItems.find(
     (c) =>
@@ -50,7 +53,7 @@ export function MenuItemCard({
     .reduce((s, c) => s + c.quantity, 0);
 
   const handleAddClick = () => {
-    if (isUnavailable || !orderingEnabled) return;
+    if (!canOrder) return;
     if (hasCustomizations) {
       onSelectForCustomize(item);
     } else {
@@ -73,10 +76,10 @@ export function MenuItemCard({
     >
       <div
         className={`relative aspect-[4/3] w-full shrink-0 overflow-hidden bg-[#EAD0AE] ${
-          hasCustomizations && !isUnavailable && orderingEnabled ? 'cursor-pointer' : ''
+          hasCustomizations && canOrder ? 'cursor-pointer' : ''
         }`}
         onClick={() => {
-          if (hasCustomizations && !isUnavailable && orderingEnabled) {
+          if (hasCustomizations && canOrder) {
             onSelectForCustomize(item);
           }
         }}
@@ -134,13 +137,13 @@ export function MenuItemCard({
             {hasCustomizations && (
               <button
                 type="button"
-                onClick={() =>
-                  !isUnavailable && orderingEnabled && onSelectForCustomize(item)
-                }
-                disabled={isUnavailable || !orderingEnabled}
+                onClick={() => canOrder && onSelectForCustomize(item)}
+                disabled={!canOrder}
                 className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#8C5214] hover:text-[#45030D] disabled:opacity-45 disabled:cursor-not-allowed shrink-0"
                 title={
-                  !orderingEnabled
+                  adminPreview
+                    ? 'Ordering disabled for admin accounts'
+                    : !orderingEnabled
                     ? 'Online ordering is currently paused'
                     : 'Customize options'
                 }
@@ -172,6 +175,10 @@ export function MenuItemCard({
           ) : !orderingEnabled ? (
             <span className="rounded-full border border-[#8C5214]/25 bg-[#EAD0AE]/80 px-2.5 py-1 text-[10px] sm:text-xs font-semibold text-[#6A4B42] whitespace-nowrap">
               Orders Off
+            </span>
+          ) : adminPreview ? (
+            <span className="rounded-full border border-[#45030D]/20 bg-[#F5DFC2] px-2.5 py-1 text-[10px] sm:text-xs font-semibold text-[#45030D] whitespace-nowrap">
+              Live (Admin)
             </span>
           ) : !hasCustomizations && simpleCartLine ? (
             <div className="inline-flex items-center gap-1 rounded-full bg-[#45030D] px-1.5 py-1 text-[#FCF5EB] shadow-xs">

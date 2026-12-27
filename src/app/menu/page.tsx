@@ -298,7 +298,8 @@ function MenuContent() {
             <MenuItemCard
               key={item.id}
               item={item}
-              orderingEnabled={settings.orderingEnabled && !isAdmin}
+              orderingEnabled={settings.orderingEnabled}
+              adminPreview={isAdmin}
               onSelectForCustomize={setCustomizeItem}
             />
           ))}

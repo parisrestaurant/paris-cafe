@@ -31,12 +31,12 @@ export async function GET(request: NextRequest) {
     const db = getAdminDb();
 
     const [usersSnap, loyaltySnap, redemptionsSnap, staffSnap, authListResult] = await Promise.all([
-      db.collection('users').orderBy('createdAt', 'desc').limit(200).get(),
-      db.collection('loyalty_accounts').get(),
-      db.collection('reward_redemptions').orderBy('unlockedAt', 'desc').limit(100).get(),
-      db.collection('staff').get(),
+      db.collection('users').limit(500).get(),
+      db.collection('loyalty_accounts').limit(500).get().catch(() => ({ docs: [] })),
+      db.collection('reward_redemptions').limit(200).get().catch(() => ({ docs: [] })),
+      db.collection('staff').limit(200).get().catch(() => ({ docs: [] })),
       getAdminAuth()
-        .listUsers(200)
+        .listUsers(500)
         .catch(() => ({ users: [] })),
     ]);
 
@@ -126,7 +126,10 @@ export async function GET(request: NextRequest) {
         loyalty: loyaltyMap.get(u.uid) || null,
       }));
 
-    const redemptions = redemptionsSnap.docs.map((d) => d.data() as RewardRedemption);
+    const redemptions = redemptionsSnap.docs
+      .map((d) => d.data() as RewardRedemption)
+      .sort((a, b) => (b.unlockedAt || '').localeCompare(a.unlockedAt || ''))
+      .slice(0, 100);
     const staffDirectory = staffSnap.docs.map((d) => d.data());
 
     return NextResponse.json({ users, redemptions, staffDirectory });
@@ -141,12 +144,12 @@ export async function PATCH(request: NextRequest) {
     const body = await request.json();
 
     if (body.action === 'preregister_staff') {
+      if (ctx.user.role !== 'super_admin') {
+        throw new AuthError('Only a Super Admin can assign staff or admin roles.', 403);
+      }
       const parsedStaff = PreRegisterStaffSchema.safeParse(body);
       if (!parsedStaff.success) {
         throw new AuthError(parsedStaff.error.issues[0]?.message || 'Invalid staff payload', 400);
-      }
-      if (parsedStaff.data.role === 'super_admin' && ctx.user.role !== 'super_admin') {
-        throw new AuthError('Only a Super Admin can assign Super Admin role.', 403);
       }
       const db = getAdminDb();
       const email = parsedStaff.data.email.toLowerCase();
@@ -186,8 +189,8 @@ export async function PATCH(request: NextRequest) {
     }
 
     const { uid, role, status } = parsed.data;
-    if (role === 'super_admin' && ctx.user.role !== 'super_admin') {
-      throw new AuthError('Only a Super Admin can grant Super Admin privileges.', 403);
+    if (role !== undefined && ctx.user.role !== 'super_admin') {
+      throw new AuthError('Only a Super Admin can assign or change user roles.', 403);
     }
 
     const db = getAdminDb();

@@ -5,6 +5,7 @@ import { AlertTriangle, Award, Gift, Loader2, Plus, Trash2 } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext';
 import { useCatalog } from '@/context/CatalogContext';
 import { useToast } from '@/components/Toast';
+import { useDialog } from '@/components/ConfirmDialog';
 import { AuditLogEntry, StampTransaction } from '@/types';
 import { formatDateTimeIST } from '@/lib/timezone';
 
@@ -12,6 +13,7 @@ export function LoyaltyAdminTab() {
   const { getToken } = useAuth();
   const { settings, rewards, refreshCatalog } = useCatalog();
   const { showToast } = useToast();
+  const { confirm } = useDialog();
 
   const [maxStampsPerDay, setMaxStampsPerDay] = useState(settings.maxStampsPerDay);
   const [minInterval, setMinInterval] = useState(settings.minClaimIntervalMinutes);
@@ -149,7 +151,13 @@ export function LoyaltyAdminTab() {
 
   const handleDeleteReward = async (id: string) => {
     if (deletingRewardId) return;
-    if (!window.confirm('Delete this loyalty reward?')) return;
+    const ok = await confirm({
+      title: 'Delete Reward?',
+      message: 'Are you sure you want to delete this loyalty reward tier?',
+      confirmLabel: 'Delete',
+      tone: 'danger',
+    });
+    if (!ok) return;
     setDeletingRewardId(id);
     try {
       const token = await getToken();
@@ -173,7 +181,13 @@ export function LoyaltyAdminTab() {
   const handleManualAdjustment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (executingAdjustment) return;
-    if (!window.confirm(`Confirm ${manualMode} of ${manualDelta} stamp(s)?`)) return;
+    const ok = await confirm({
+      title: 'Confirm Stamp Adjustment',
+      message: `Execute ${manualMode === 'manual_issue' ? 'manual issue' : 'manual reversal'} of ${manualDelta} stamp(s) for UID "${manualUserId.trim()}"?`,
+      confirmLabel: 'Execute',
+      tone: manualMode === 'manual_reverse' ? 'danger' : 'primary',
+    });
+    if (!ok) return;
     setExecutingAdjustment(true);
     try {
       const token = await getToken();

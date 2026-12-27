@@ -5,6 +5,7 @@ import { AuthProvider } from '@/context/AuthContext';
 import { CatalogProvider } from '@/context/CatalogContext';
 import { CartProvider } from '@/context/CartContext';
 import { ToastProvider } from '@/components/Toast';
+import { DialogProvider } from '@/components/ConfirmDialog';
 
 export function Providers({ children }: { children: React.ReactNode }) {
   useEffect(() => {
@@ -30,11 +31,13 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
   return (
     <ToastProvider>
-      <AuthProvider>
-        <CatalogProvider>
-          <CartProvider>{children}</CartProvider>
-        </CatalogProvider>
-      </AuthProvider>
+      <DialogProvider>
+        <AuthProvider>
+          <CatalogProvider>
+            <CartProvider>{children}</CartProvider>
+          </CatalogProvider>
+        </AuthProvider>
+      </DialogProvider>
     </ToastProvider>
   );
 }

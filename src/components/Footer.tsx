@@ -127,14 +127,16 @@ export function Footer() {
                   <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                   Directions
                 </a>
-                {settings.reviewModuleEnabled && (
-                  <Link
-                    href="/review"
+                {settings.reviewModuleEnabled && settings.googleReviewUrl && (
+                  <a
+                    href={settings.googleReviewUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
                     className="inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-[#45030D] px-4 py-2 text-xs font-semibold text-[#FCF5EB] hover:bg-[#320209] transition-colors"
                   >
                     <Star className="w-3.5 h-3.5 shrink-0" />
                     Write Review
-                  </Link>
+                  </a>
                 )}
               </div>
             </div>

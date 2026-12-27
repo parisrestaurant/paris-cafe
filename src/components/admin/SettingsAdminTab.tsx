@@ -77,9 +77,50 @@ export function SettingsAdminTab() {
 
   const [form, setForm] = useState<CafeSettings>(settings);
   const [saving, setSaving] = useState(false);
+  const [togglingKey, setTogglingKey] = useState<'orderingEnabled' | 'menuAvailable' | null>(null);
   const [uploadingHero, setUploadingHero] = useState(false);
   const [heroUploadError, setHeroUploadError] = useState<string | null>(null);
   const [unsavedHeroUploads, setUnsavedHeroUploads] = useState<string[]>([]);
+
+  const handleInstantToggle = async (key: 'orderingEnabled' | 'menuAvailable') => {
+    if (togglingKey) return;
+    const nextValue = !form[key];
+    setTogglingKey(key);
+    setForm((prev) => ({ ...prev, [key]: nextValue }));
+    try {
+      const token = await getToken();
+      if (!token) throw new Error('Authentication required');
+      const res = await fetch('/api/admin/settings', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ [key]: nextValue }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed to save toggle');
+      await refreshCatalog();
+      if (key === 'orderingEnabled') {
+        showToast(
+          nextValue
+            ? 'Online ordering is now LIVE for customers'
+            : 'Online ordering is now PAUSED',
+          'success'
+        );
+      } else {
+        showToast(
+          nextValue ? 'Digital menu is now visible' : 'Digital menu is now hidden',
+          'success'
+        );
+      }
+    } catch (err) {
+      setForm((prev) => ({ ...prev, [key]: !nextValue }));
+      showToast(err instanceof Error ? err.message : 'Failed to update setting', 'error');
+    } finally {
+      setTogglingKey(null);
+    }
+  };
 
   const handleHeroUpload = async (file: File) => {
     setHeroUploadError(null);
@@ -400,22 +441,26 @@ export function SettingsAdminTab() {
           <button
             type="button"
             role="switch"
+            disabled={togglingKey === 'orderingEnabled'}
             aria-checked={form.orderingEnabled}
-            onClick={() => setForm({ ...form, orderingEnabled: !form.orderingEnabled })}
-            className={`flex items-center justify-between gap-3 rounded-2xl border p-4 text-left transition-colors ${
+            onClick={() => handleInstantToggle('orderingEnabled')}
+            className={`flex items-center justify-between gap-3 rounded-2xl border p-4 text-left transition-colors disabled:opacity-70 ${
               form.orderingEnabled
                 ? 'border-emerald-300 bg-emerald-50/60'
                 : 'border-amber-300 bg-amber-50/70'
             }`}
           >
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-[#2B0E12]">
+              <p className="text-sm font-semibold text-[#2B0E12] flex items-center gap-1.5">
                 Online Ordering
+                {togglingKey === 'orderingEnabled' && (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#45030D]" />
+                )}
               </p>
               <p className="text-[11px] text-[#6A4B42]">
                 {form.orderingEnabled
-                  ? 'Guests can add menu items and place orders.'
-                  : 'Menu items are disabled with your paused message.'}
+                  ? 'Live for guests (admin accounts stay view-only). Saves instantly.'
+                  : 'Paused for guests. Menu items show as disabled. Saves instantly.'}
               </p>
             </div>
             <span
@@ -434,22 +479,26 @@ export function SettingsAdminTab() {
           <button
             type="button"
             role="switch"
+            disabled={togglingKey === 'menuAvailable'}
             aria-checked={form.menuAvailable}
-            onClick={() => setForm({ ...form, menuAvailable: !form.menuAvailable })}
-            className={`flex items-center justify-between gap-3 rounded-2xl border p-4 text-left transition-colors ${
+            onClick={() => handleInstantToggle('menuAvailable')}
+            className={`flex items-center justify-between gap-3 rounded-2xl border p-4 text-left transition-colors disabled:opacity-70 ${
               form.menuAvailable
                 ? 'border-[#8C5214]/25 bg-white/80'
                 : 'border-red-200 bg-red-50/60'
             }`}
           >
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-[#2B0E12]">
+              <p className="text-sm font-semibold text-[#2B0E12] flex items-center gap-1.5">
                 Digital Menu Visible
+                {togglingKey === 'menuAvailable' && (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#45030D]" />
+                )}
               </p>
               <p className="text-[11px] text-[#6A4B42]">
                 {form.menuAvailable
-                  ? 'Menu dishes & prices are visible to guests.'
-                  : 'Menu page displays a temporarily closed card.'}
+                  ? 'Menu dishes & prices are visible to guests. Saves instantly.'
+                  : 'Menu page displays a temporarily closed card. Saves instantly.'}
               </p>
             </div>
             <span
@@ -604,6 +653,21 @@ export function SettingsAdminTab() {
             />
           </div>
           <div>
+            <label className="block text-xs font-semibold text-[#8C5214] mb-1">
+              Google Place ID (Optional)
+            </label>
+            <input
+              type="text"
+              value={form.googlePlaceId || ''}
+              onChange={(e) => setForm({ ...form, googlePlaceId: e.target.value })}
+              placeholder="ChIJ..."
+              className="w-full rounded-xl border border-[#8C5214]/25 bg-white px-3 py-2 text-sm"
+            />
+            <p className="mt-1 text-[11px] text-[#6A4B42]">
+              Leave blank to auto-detect Paris Cafe, Madikeri, or paste your Google Place ID.
+            </p>
+          </div>
+          <div className="sm:col-span-2">
             <label className="block text-xs font-semibold text-[#8C5214] mb-1">
               Prompt Timing
             </label>

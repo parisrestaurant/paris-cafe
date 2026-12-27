@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/Toast';
+import { useDialog } from '@/components/ConfirmDialog';
 import { BrandMark } from '@/components/BrandMark';
 import { SkeletonBox } from '@/components/PageSkeletons';
 import { CafeTable } from '@/types';
@@ -24,6 +25,7 @@ import { CafeTable } from '@/types';
 export function TablesAdminTab() {
   const { getToken } = useAuth();
   const { showToast } = useToast();
+  const { confirm } = useDialog();
 
   const [tables, setTables] = useState<CafeTable[]>([]);
   const [loading, setLoading] = useState(true);
@@ -132,13 +134,13 @@ export function TablesAdminTab() {
   };
 
   const handleRegenerate = async (tbl: CafeTable) => {
-    if (
-      !window.confirm(
-        `Regenerate QR code for "${tbl.tableNumber}"? Any previously printed QR sticker for this table will stop working immediately.`
-      )
-    ) {
-      return;
-    }
+    const ok = await confirm({
+      title: 'Regenerate Table QR?',
+      message: `Regenerate QR code for "${tbl.tableNumber}"? Any previously printed QR sticker for this table will stop working immediately.`,
+      confirmLabel: 'Regenerate',
+      tone: 'danger',
+    });
+    if (!ok) return;
     setBusyId(tbl.id);
     try {
       const token = await getToken();
@@ -166,9 +168,13 @@ export function TablesAdminTab() {
   };
 
   const handleDelete = async (tbl: CafeTable) => {
-    if (!window.confirm(`Delete "${tbl.tableNumber}" and invalidate its QR code?`)) {
-      return;
-    }
+    const ok = await confirm({
+      title: 'Delete Table?',
+      message: `Delete "${tbl.tableNumber}" and invalidate its QR code?`,
+      confirmLabel: 'Delete',
+      tone: 'danger',
+    });
+    if (!ok) return;
     setBusyId(tbl.id);
     try {
       const token = await getToken();

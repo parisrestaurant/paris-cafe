@@ -301,6 +301,7 @@ export interface CafeSettings {
   // Google Review Module
   reviewModuleEnabled: boolean;
   googleReviewUrl: string;
+  googlePlaceId?: string;
   reviewHeadline: string;
   reviewInvitationText: string;
   reviewPromptTiming: 'after_order' | 'always' | 'manual';

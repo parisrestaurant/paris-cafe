@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { QRCodeSVG } from 'qrcode.react';
 import QRCode from 'qrcode';
 import {
+  AlertCircle,
   Check,
   Copy,
   Download,
@@ -12,6 +13,7 @@ import {
   HeartHandshake,
   Loader2,
   MapPin,
+  MessageSquareQuote,
   Printer,
   ShieldCheck,
   Sparkles,
@@ -23,6 +25,53 @@ import { useToast } from '@/components/Toast';
 import { FullBrandLockup } from '@/components/BrandMark';
 import { ReviewPageSkeleton } from '@/components/PageSkeletons';
 import { isAdminRole } from '@/lib/utils';
+import type { GoogleReviewsPayload } from '@/app/api/reviews/route';
+
+function StarRow({ rating, size = 'sm' }: { rating: number; size?: 'sm' | 'md' }) {
+  const rounded = Math.round(Math.max(0, Math.min(5, rating)));
+  const dim = size === 'md' ? 'w-5 h-5' : 'w-3.5 h-3.5';
+  return (
+    <div className="flex items-center gap-0.5" aria-label={`${rating} out of 5 stars`}>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <Star
+          key={n}
+          className={`${dim} ${
+            n <= rounded
+              ? 'fill-[#E2AA58] text-[#E2AA58]'
+              : 'fill-transparent text-[#8C5214]/30'
+          }`}
+        />
+      ))}
+    </div>
+  );
+}
+
+function ReviewAvatar({ name, photoUrl }: { name: string; photoUrl?: string }) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const initial = (name || 'G').trim().charAt(0).toUpperCase();
+
+  if (photoUrl && !imgFailed) {
+    return (
+      /* eslint-disable-next-line @next/next/no-img-element */
+      <img
+        src={photoUrl}
+        alt={name}
+        referrerPolicy="no-referrer"
+        onError={() => setImgFailed(true)}
+        className="h-10 w-10 rounded-full object-cover border border-[#8C5214]/20 bg-[#F5DFC2] shrink-0"
+      />
+    );
+  }
+
+  return (
+    <div
+      aria-hidden="true"
+      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#8C5214]/20 bg-[#45030D] text-sm font-semibold text-[#FCF5EB]"
+    >
+      {initial}
+    </div>
+  );
+}
 
 export default function GoogleReviewPage() {
   const { settings, loading } = useCatalog();
@@ -30,9 +79,41 @@ export default function GoogleReviewPage() {
   const { showToast } = useToast();
   const [copied, setCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [reviewsData, setReviewsData] = useState<GoogleReviewsPayload | null>(null);
+  const [reviewsLoading, setReviewsLoading] = useState(true);
 
   const isAdmin = isAdminRole(profile?.role);
   const reviewUrl = settings.googleReviewUrl?.trim() || '';
+
+  useEffect(() => {
+    if (!settings.reviewModuleEnabled) return;
+    let active = true;
+    const controller = new AbortController();
+
+    fetch('/api/reviews', { signal: controller.signal })
+      .then((res) => res.json() as Promise<GoogleReviewsPayload>)
+      .then((data) => {
+        if (active) setReviewsData(data);
+      })
+      .catch(() => {
+        if (active) {
+          setReviewsData({
+            configured: false,
+            reviews: [],
+            fetchedAt: new Date().toISOString(),
+            error: 'Unable to reach /api/reviews.',
+          });
+        }
+      })
+      .finally(() => {
+        if (active) setReviewsLoading(false);
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [settings.reviewModuleEnabled]);
 
   const handleCopyLink = async () => {
     if (!reviewUrl) return;
@@ -242,6 +323,183 @@ export default function GoogleReviewPage() {
           </div>
         </div>
       </div>
+
+      {/* Live Google Reviews Section */}
+      <section className="no-print mt-8 space-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-3 px-1">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#8C5214]">
+              Guest Stories
+            </p>
+            <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#2B0E12]">
+              Google Reviews
+            </h2>
+          </div>
+
+          {(reviewsData?.googleMapsUri || reviewUrl) && (
+            <a
+              href={reviewsData?.googleMapsUri || reviewUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#8C5214]/25 bg-[#FCF5EB] px-4 py-2 text-xs font-semibold text-[#45030D] hover:bg-[#F5DFC2] transition-colors"
+            >
+              <span>Read all on Google</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          )}
+        </div>
+
+        {reviewsLoading ? (
+          <div className="space-y-4">
+            <div className="h-24 rounded-3xl border border-[#8C5214]/15 bg-[#FCF5EB] p-5 animate-pulse flex items-center gap-4">
+              <div className="h-12 w-16 rounded-2xl bg-[#EAD0AE]/70" />
+              <div className="space-y-2 flex-1">
+                <div className="h-4 w-32 rounded-full bg-[#EAD0AE]/70" />
+                <div className="h-3 w-48 rounded-full bg-[#EAD0AE]/50" />
+              </div>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {[0, 1].map((idx) => (
+                <div
+                  key={idx}
+                  className="rounded-3xl border border-[#8C5214]/15 bg-[#FCF5EB] p-5 space-y-3 animate-pulse"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="h-10 w-10 rounded-full bg-[#EAD0AE]/70" />
+                    <div className="space-y-1.5 flex-1">
+                      <div className="h-3.5 w-28 rounded-full bg-[#EAD0AE]/70" />
+                      <div className="h-3 w-20 rounded-full bg-[#EAD0AE]/50" />
+                    </div>
+                  </div>
+                  <div className="space-y-2 pt-1">
+                    <div className="h-3 w-full rounded-full bg-[#EAD0AE]/50" />
+                    <div className="h-3 w-5/6 rounded-full bg-[#EAD0AE]/50" />
+                    <div className="h-3 w-2/3 rounded-full bg-[#EAD0AE]/40" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : reviewsData && (reviewsData.reviews.length > 0 || typeof reviewsData.rating === 'number') ? (
+          <div className="space-y-4">
+            {/* Rating Summary Strip */}
+            {typeof reviewsData.rating === 'number' && (
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-[#8C5214]/20 bg-[#FCF5EB] px-5 py-4 shadow-sm">
+                <div className="flex items-center gap-4">
+                  <span className="font-display text-4xl font-semibold text-[#2B0E12] leading-none">
+                    {reviewsData.rating.toFixed(1)}
+                  </span>
+                  <div className="space-y-1">
+                    <StarRow rating={reviewsData.rating} size="md" />
+                    <p className="text-xs text-[#6A4B42]">
+                      {typeof reviewsData.userRatingCount === 'number'
+                        ? `Based on ${reviewsData.userRatingCount.toLocaleString('en-IN')} Google reviews`
+                        : 'Verified Google rating'}
+                    </p>
+                  </div>
+                </div>
+
+                {reviewsData.placeName && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F5DFC2] px-3 py-1 text-[11px] font-semibold text-[#45030D]">
+                    <MapPin className="w-3.5 h-3.5 shrink-0" />
+                    <span>{reviewsData.placeName}</span>
+                  </span>
+                )}
+              </div>
+            )}
+
+            {/* 2-Column Reviews Grid */}
+            {reviewsData.reviews.length > 0 && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                {reviewsData.reviews.map((review) => (
+                  <article
+                    key={review.id}
+                    className="flex flex-col rounded-3xl border border-[#8C5214]/20 bg-[#FCF5EB] p-5 shadow-xs space-y-3"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <ReviewAvatar
+                        name={review.authorName}
+                        photoUrl={review.authorPhotoUrl}
+                      />
+                      <div className="min-w-0 flex-1">
+                        {review.authorUri ? (
+                          <a
+                            href={review.authorUri}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="block truncate text-sm font-semibold text-[#2B0E12] hover:text-[#45030D] hover:underline"
+                          >
+                            {review.authorName}
+                          </a>
+                        ) : (
+                          <p className="truncate text-sm font-semibold text-[#2B0E12]">
+                            {review.authorName}
+                          </p>
+                        )}
+                        <div className="flex items-center gap-2 pt-0.5">
+                          <StarRow rating={review.rating} />
+                          {review.relativeTime && (
+                            <span className="truncate text-[11px] text-[#6A4B42]">
+                              {review.relativeTime}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {review.text && (
+                      <p className="text-xs sm:text-sm leading-relaxed text-[#4A322C]">
+                        {review.text}
+                      </p>
+                    )}
+                  </article>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="rounded-3xl border border-[#8C5214]/20 bg-[#FCF5EB] p-6 text-center space-y-3">
+              <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-[#F5DFC2] text-[#45030D]">
+                <MessageSquareQuote className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <p className="font-display text-xl font-semibold text-[#2B0E12]">
+                  See What Guests Say on Google
+                </p>
+                <p className="text-xs sm:text-sm text-[#6A4B42] max-w-md mx-auto">
+                  Explore recent ratings and stories directly on our Google Maps listing, or share your own visit experience.
+                </p>
+              </div>
+              {reviewUrl && (
+                <a
+                  href={reviewUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#45030D] px-5 py-2.5 text-xs font-semibold text-[#FCF5EB] hover:bg-[#2B0E12] transition-colors"
+                >
+                  <span>View Reviews on Google</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              )}
+            </div>
+
+            {isAdmin && reviewsData?.error && (
+              <div className="flex items-start gap-2.5 rounded-2xl border border-amber-300/70 bg-amber-50 p-4 text-xs text-amber-950">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+                <div className="space-y-1 min-w-0">
+                  <p className="font-semibold">Admin Diagnostic: Live Google Reviews unavailable</p>
+                  <p className="break-words text-amber-900">{reviewsData.error}</p>
+                  <p className="text-[11px] text-amber-800">
+                    Enable <strong>Places API (New)</strong> in Google Cloud Console on your API key, ensure billing is active and key restrictions allow server-side calls, and set{' '}
+                    <code className="rounded bg-amber-100 px-1 py-0.5">GOOGLE_MAPS_API_KEY</code> in Vercel Environment Variables.
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

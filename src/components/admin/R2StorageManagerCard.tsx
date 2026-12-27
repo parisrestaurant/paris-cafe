@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/Toast';
+import { useDialog } from '@/components/ConfirmDialog';
 import { SkeletonBox } from '@/components/PageSkeletons';
 import { StorageAssetItem } from '@/types';
 
@@ -48,6 +49,7 @@ function formatBytes(bytes: number): string {
 export function R2StorageManagerCard() {
   const { getToken } = useAuth();
   const { showToast } = useToast();
+  const { confirm } = useDialog();
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -182,15 +184,15 @@ export function R2StorageManagerCard() {
   };
 
   const handlePurgeOrphans = async (includeRecent = false) => {
-    if (
-      !window.confirm(
-        includeRecent
-          ? 'Delete ALL unused images in R2 (including files uploaded within the last 10 minutes)?'
-          : 'Delete all unused orphaned images in R2 older than 10 minutes?'
-      )
-    ) {
-      return;
-    }
+    const ok = await confirm({
+      title: 'Purge Unused R2 Images?',
+      message: includeRecent
+        ? 'Delete ALL unused images in R2 (including files uploaded within the last 10 minutes)?'
+        : 'Delete all unused orphaned images in R2 older than 10 minutes?',
+      confirmLabel: 'Purge Images',
+      tone: 'danger',
+    });
+    if (!ok) return;
     setPurging(true);
     try {
       const token = await getToken();
@@ -215,7 +217,13 @@ export function R2StorageManagerCard() {
   };
 
   const handleDeleteAsset = async (asset: StorageAssetItem) => {
-    if (!window.confirm(`Delete "${asset.key}" from Cloudflare R2?`)) return;
+    const ok = await confirm({
+      title: 'Delete R2 Asset?',
+      message: `Delete "${asset.key}" permanently from Cloudflare R2?`,
+      confirmLabel: 'Delete',
+      tone: 'danger',
+    });
+    if (!ok) return;
     setDeletingKey(asset.key);
     try {
       const token = await getToken();
