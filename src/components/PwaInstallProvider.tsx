@@ -157,6 +157,7 @@ export function PwaInstallProvider({ children }: { children: React.ReactNode }) 
   const isExcludedRoute =
     pathname.startsWith('/admin') ||
     pathname.startsWith('/kot') ||
+    pathname.startsWith('/pos') ||
     pathname.startsWith('/staff') ||
     pathname === '/cart';
 

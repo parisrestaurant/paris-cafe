@@ -165,6 +165,7 @@ export function Navbar() {
   const isOperationalRoute =
     pathname.startsWith('/admin') ||
     pathname.startsWith('/kot') ||
+    pathname.startsWith('/pos') ||
     pathname.startsWith('/staff');
 
   if (isOperationalRoute) {
@@ -254,6 +255,20 @@ export function Navbar() {
                   </Link>
                 );
               })}
+
+            {isStaffOrAdmin && (
+              <Link
+                href="/pos"
+                className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  pathname.startsWith('/pos')
+                    ? 'bg-[#45030D] text-[#FCF5EB]'
+                    : 'bg-[#45030D]/10 text-[#45030D] hover:bg-[#45030D]/20'
+                }`}
+              >
+                <UtensilsCrossed className="w-3.5 h-3.5 shrink-0" />
+                POS
+              </Link>
+            )}
 
             {isKitchenOrAdmin && (
               <Link
@@ -845,6 +860,22 @@ export function Navbar() {
                         <span className="inline-flex items-center gap-2">
                           <ChefHat className="w-4 h-4 text-[#45030D] shrink-0" />
                           KOT (Kitchen Orders)
+                        </span>
+                        <ChevronRight className="w-3.5 h-3.5 text-[#8C5214]" />
+                      </Link>
+                    )}
+                    {isStaffOrAdmin && (
+                      <Link
+                        href="/pos"
+                        onClick={() => {
+                          markBackCloseNavigating();
+                          setMobileMenuOpen(false);
+                        }}
+                        className="min-h-[44px] flex items-center justify-between gap-2 whitespace-nowrap rounded-xl border border-[#8C5214]/20 bg-[#F5DFC2]/55 px-3 py-2 text-xs font-semibold text-[#2B0E12] tap-press"
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <UtensilsCrossed className="w-4 h-4 text-[#45030D] shrink-0" />
+                          Manual POS
                         </span>
                         <ChevronRight className="w-3.5 h-3.5 text-[#8C5214]" />
                       </Link>

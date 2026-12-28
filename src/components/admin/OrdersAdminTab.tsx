@@ -2,15 +2,16 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ExternalLink, Loader2, RefreshCw, Search } from 'lucide-react';
+import { ExternalLink, Loader2, Printer, RefreshCw, Search } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useCatalog } from '@/context/CatalogContext';
 import { useToast } from '@/components/Toast';
 import { useDialog } from '@/components/ConfirmDialog';
-import { CafeOrder, OrderStatus } from '@/types';
+import { CafeOrder, KotTicket, OrderStatus } from '@/types';
 import { formatINR } from '@/lib/utils';
 import { formatDateTimeIST } from '@/lib/timezone';
 import { TableSkeletonRows } from '@/components/PageSkeletons';
+import { printBill, printKOT } from '@/lib/printing/printService';
 
 export function OrdersAdminTab() {
   const { getToken } = useAuth();
@@ -428,6 +429,55 @@ export function OrdersAdminTab() {
             <div className="flex justify-between text-sm font-bold">
               <span>Grand Total</span>
               <span>{formatINR(selectedOrder.totalAmount)}</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#8C5214]/15">
+              <button
+                type="button"
+                onClick={async () => {
+                  const job = await printBill(selectedOrder, settings, {
+                    isReprint: true,
+                  });
+                  if (job.status === 'printed') {
+                    showToast(`Printed Bill ${selectedOrder.orderNumber}`, 'success');
+                  } else {
+                    showToast(job.error || 'Bill print failed', 'error');
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#45030D] px-4 py-2 text-xs font-semibold text-[#FCF5EB] hover:bg-[#2B0E12]"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                Print Bill
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const ticket: KotTicket = {
+                    id: selectedOrder.id,
+                    orderId: selectedOrder.id,
+                    orderNumber: selectedOrder.orderNumber,
+                    customerId: selectedOrder.customerId,
+                    status: selectedOrder.status,
+                    orderType: selectedOrder.orderType,
+                    tableNumber: selectedOrder.tableNumber,
+                    customerName: selectedOrder.customerName,
+                    customerPhone: selectedOrder.customerPhone,
+                    items: selectedOrder.items,
+                    notes: selectedOrder.notes,
+                    createdAt: selectedOrder.createdAt,
+                    updatedAt: selectedOrder.updatedAt,
+                  };
+                  const job = await printKOT(ticket, settings, { isReprint: true });
+                  if (job.status === 'printed') {
+                    showToast(`Printed KOT ${selectedOrder.orderNumber}`, 'success');
+                  } else {
+                    showToast(job.error || 'KOT print failed', 'error');
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#8C5214]/25 bg-white px-4 py-2 text-xs font-semibold text-[#2B0E12] hover:bg-[#F5DFC2]"
+              >
+                <Printer className="w-3.5 h-3.5 text-[#45030D]" />
+                Print KOT
+              </button>
             </div>
             {(selectedOrder.posMode === 'petpooja' || selectedOrder.petpoojaSyncStatus) && (
               <div className="rounded-2xl border border-[#8C5214]/15 bg-[#F5DFC2]/50 p-3 text-xs space-y-1.5">

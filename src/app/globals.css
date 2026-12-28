@@ -51,6 +51,34 @@ body {
   scrollbar-width: none;
 }
 
+/* Branded Paris Cafe Scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(140, 82, 20, 0.35) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: rgba(140, 82, 20, 0.35);
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(69, 3, 13, 0.65);
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
 .font-display {
   font-family: var(--font-cormorant), Georgia, serif;
 }

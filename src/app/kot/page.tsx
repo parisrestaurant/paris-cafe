@@ -23,13 +23,18 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import { useCatalog } from '@/context/CatalogContext';
 import { getClientDb } from '@/lib/firebase/client';
-import { KotTicket, OrderStatus } from '@/types';
+import { KotTicket, OrderStatus, PrintJob, PrintStatus } from '@/types';
 import { formatElapsedTimer } from '@/lib/utils';
 import { formatTimeIST } from '@/lib/timezone';
 import { useToast } from '@/components/Toast';
 import { VegBadge } from '@/components/MenuItemCard';
-import { BrandMark } from '@/components/BrandMark';
 import { AuthGateCard, KotDashboardSkeleton } from '@/components/PageSkeletons';
+import {
+  getPrinterStatus,
+  printKOT,
+  retryPrintJob,
+  subscribePrintState,
+} from '@/lib/printing/printService';
 
 export default function KotDashboardPage() {
   const { firebaseUser, profile, loading, syncingProfile, authFetch, signOut } = useAuth();
@@ -56,7 +61,21 @@ export default function KotDashboardPage() {
   const [acceptRemaining, setAcceptRemaining] = useState(true);
   const [cancelReason, setCancelReason] = useState('');
   const [cancellingBusy, setCancellingBusy] = useState(false);
-  const [printTicket, setPrintTicket] = useState<KotTicket | null>(null);
+  const [printStatus, setPrintStatus] = useState<PrintStatus>(
+    () => getPrinterStatus().status
+  );
+  const [lastFailedJob, setLastFailedJob] = useState<PrintJob | null>(null);
+
+  useEffect(() => {
+    return subscribePrintState(() => {
+      const state = getPrinterStatus();
+      setPrintStatus(state.status);
+      const failed = state.jobs.find(
+        (j) => j.status === 'failed' || j.status === 'unavailable'
+      );
+      setLastFailedJob(failed || null);
+    });
+  }, []);
   const [audioBlocked, setAudioBlocked] = useState(false);
 
   const ringAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -212,6 +231,17 @@ export default function KotDashboardPage() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Failed to update ticket');
       showToast(`${ticket.orderNumber} → ${nextStatus}`, 'success');
+      if (
+        nextStatus === 'Accepted' &&
+        settings.printerSettings?.autoPrintKotOnAccept
+      ) {
+        const job = await printKOT(ticket, settings);
+        if (job.status === 'printed') {
+          showToast(`Sent ${ticket.orderNumber} KOT to printer`, 'success');
+        } else {
+          showToast(job.error || 'Auto-print failed — tap Print to retry', 'error');
+        }
+      }
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Update failed', 'error');
     } finally {
@@ -348,11 +378,23 @@ export default function KotDashboardPage() {
     }
   };
 
-  const handlePrint = (ticket: KotTicket) => {
-    setPrintTicket(ticket);
-    setTimeout(() => {
-      window.print();
-    }, 120);
+  const handlePrint = async (ticket: KotTicket) => {
+    const job = await printKOT(ticket, settings, { isReprint: true });
+    if (job.status === 'printed') {
+      showToast(`Printed KOT ${ticket.orderNumber}`, 'success');
+    } else {
+      showToast(job.error || `Failed to print ${ticket.orderNumber}`, 'error');
+    }
+  };
+
+  const handleRetryLastPrint = async () => {
+    if (!lastFailedJob) return;
+    const job = await retryPrintJob(lastFailedJob.id);
+    if (job?.status === 'printed') {
+      showToast(`Reprinted ${job.orderNumber}`, 'success');
+    } else if (job) {
+      showToast(job.error || 'Retry failed', 'error');
+    }
   };
 
   const filteredTickets = useMemo(() => {
@@ -1066,58 +1108,27 @@ export default function KotDashboardPage() {
         )}
       </div>
 
-      {/* Dedicated Full-Width Thermal KOT Receipt */}
-      {printTicket && (
-        <div className="hidden print-only kot-print-receipt font-mono text-[12px] leading-snug text-black w-full">
-          <div className="text-center border-b border-dashed border-black pb-2 mb-2">
-            <BrandMark variant="mono-print" className="w-11 h-11 mx-auto mb-1" />
-            <p className="text-[15px] font-bold tracking-wide">
-              {settings.businessName.toUpperCase()}
+      {/* Non-intrusive failed print retry pill */}
+      {lastFailedJob && (printStatus === 'failed' || printStatus === 'unavailable') && (
+        <div className="no-print fixed bottom-4 right-4 z-40 flex items-center gap-2.5 rounded-2xl border border-red-300 bg-red-50 px-4 py-2.5 text-xs text-red-900 shadow-lg">
+          <Printer className="w-4 h-4 text-red-700 shrink-0" />
+          <div className="min-w-0">
+            <p className="font-semibold truncate">
+              Print failed: {lastFailedJob.orderNumber}
             </p>
-            <p className="text-[11px]">KITCHEN ORDER TICKET</p>
-            <p className="text-[20px] font-bold leading-tight mt-1">
-              {printTicket.orderNumber}
-            </p>
-            <p className="text-[11px]">{formatTimeIST(printTicket.createdAt)}</p>
+            {lastFailedJob.error && (
+              <p className="text-[10px] text-red-700 truncate max-w-[220px]">
+                {lastFailedJob.error}
+              </p>
+            )}
           </div>
-          <div className="border-b border-dashed border-black pb-2 mb-2 space-y-0.5 text-[11px]">
-            <p>
-              <strong>Type:</strong>{' '}
-              {printTicket.orderType === 'dine_in'
-                ? `DINE-IN (${printTicket.tableNumber || 'Counter'})`
-                : 'TAKEAWAY'}
-            </p>
-            <p>
-              <strong>Guest:</strong> {printTicket.customerName}
-            </p>
-            <p>
-              <strong>Phone:</strong> {printTicket.customerPhone}
-            </p>
-          </div>
-          <div className="border-b border-dashed border-black pb-2 mb-2 space-y-1.5">
-            {printTicket.items
-              .filter((item) => !item.cancelled)
-              .map((item, i) => (
-                <div key={i} className="w-full">
-                  <p className="font-bold text-[12px]">
-                    {item.quantity} x {item.name} ({item.isVeg ? 'VEG' : 'NON-VEG'})
-                  </p>
-                  {item.selectedCustomizations?.length > 0 && (
-                    <p className="pl-2 text-[11px]">
-                      + {item.selectedCustomizations.map((c) => c.optionLabel).join(', ')}
-                    </p>
-                  )}
-                  {item.notes && <p className="pl-2 text-[11px]">Note: {item.notes}</p>}
-                </div>
-              ))}
-          </div>
-          {printTicket.notes && (
-            <p className="border-b border-dashed border-black pb-2 mb-2 text-[11px]">
-              <strong>Order Note:</strong> {printTicket.notes}
-            </p>
-          )}
-          <p className="text-center text-[11px] font-semibold">--- END OF KOT ---</p>
-          <p className="text-center text-[10px] mt-1 tracking-wide">A Product By Aurex</p>
+          <button
+            type="button"
+            onClick={handleRetryLastPrint}
+            className="rounded-full bg-red-700 px-3 py-1 text-[11px] font-semibold text-white hover:bg-red-800 shrink-0"
+          >
+            Retry
+          </button>
         </div>
       )}
     </>

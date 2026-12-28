@@ -3,12 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { collection, doc, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { getClientDb } from '@/lib/firebase/client';
-import {
-  DEFAULT_CAFE_SETTINGS,
-  DEFAULT_CATEGORIES,
-  DEFAULT_MENU_ITEMS,
-  DEFAULT_REWARDS,
-} from '@/lib/seed-data';
+import { DEFAULT_CAFE_SETTINGS } from '@/lib/seed-data';
 import { CafeSettings, LoyaltyReward, MenuCategory, MenuItem } from '@/types';
 
 interface CatalogContextValue {
@@ -24,9 +19,9 @@ const CatalogContext = createContext<CatalogContextValue | undefined>(undefined)
 
 export function CatalogProvider({ children }: { children: React.ReactNode }) {
   const [settings, setSettings] = useState<CafeSettings>(DEFAULT_CAFE_SETTINGS);
-  const [categories, setCategories] = useState<MenuCategory[]>(DEFAULT_CATEGORIES);
-  const [items, setItems] = useState<MenuItem[]>(DEFAULT_MENU_ITEMS);
-  const [rewards, setRewards] = useState<LoyaltyReward[]>(DEFAULT_REWARDS);
+  const [categories, setCategories] = useState<MenuCategory[]>([]);
+  const [items, setItems] = useState<MenuItem[]>([]);
+  const [rewards, setRewards] = useState<LoyaltyReward[]>([]);
   const [loading, setLoading] = useState(true);
 
   const refreshCatalog = useCallback(async () => {
@@ -40,17 +35,11 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
       if (!res.ok) return;
       const data = await res.json();
       if (data.settings) setSettings(data.settings);
-      if (Array.isArray(data.categories) && data.categories.length > 0) {
-        setCategories(data.categories);
-      }
-      if (Array.isArray(data.items) && data.items.length > 0) {
-        setItems(data.items);
-      }
-      if (Array.isArray(data.rewards) && data.rewards.length > 0) {
-        setRewards(data.rewards);
-      }
+      if (Array.isArray(data.categories)) setCategories(data.categories);
+      if (Array.isArray(data.items)) setItems(data.items);
+      if (Array.isArray(data.rewards)) setRewards(data.rewards);
     } catch {
-      // Fallback to live listeners or defaults
+      // Fallback to live listeners
     } finally {
       clearTimeout(timer);
       setLoading(false);
@@ -72,17 +61,11 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
         const data = await res.json();
         if (!active) return;
         if (data.settings) setSettings(data.settings);
-        if (Array.isArray(data.categories) && data.categories.length > 0) {
-          setCategories(data.categories);
-        }
-        if (Array.isArray(data.items) && data.items.length > 0) {
-          setItems(data.items);
-        }
-        if (Array.isArray(data.rewards) && data.rewards.length > 0) {
-          setRewards(data.rewards);
-        }
+        if (Array.isArray(data.categories)) setCategories(data.categories);
+        if (Array.isArray(data.items)) setItems(data.items);
+        if (Array.isArray(data.rewards)) setRewards(data.rewards);
       } catch {
-        // Fallback to live listeners or defaults
+        // Fallback to live listeners
       } finally {
         clearTimeout(timer);
         if (active) setLoading(false);
@@ -103,9 +86,7 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
     const unsubCategories = onSnapshot(
       query(collection(db, 'menu_categories'), orderBy('sortOrder', 'asc')),
       (snap) => {
-        if (!snap.empty) {
-          setCategories(snap.docs.map((d) => d.data() as MenuCategory));
-        }
+        setCategories(snap.docs.map((d) => d.data() as MenuCategory));
       },
       () => {}
     );
@@ -113,9 +94,7 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
     const unsubItems = onSnapshot(
       query(collection(db, 'menu_items'), orderBy('sortOrder', 'asc')),
       (snap) => {
-        if (!snap.empty) {
-          setItems(snap.docs.map((d) => d.data() as MenuItem));
-        }
+        setItems(snap.docs.map((d) => d.data() as MenuItem));
       },
       () => {}
     );
@@ -123,9 +102,7 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
     const unsubRewards = onSnapshot(
       query(collection(db, 'rewards'), orderBy('sortOrder', 'asc')),
       (snap) => {
-        if (!snap.empty) {
-          setRewards(snap.docs.map((d) => d.data() as LoyaltyReward));
-        }
+        setRewards(snap.docs.map((d) => d.data() as LoyaltyReward));
       },
       () => {}
     );

@@ -126,6 +126,10 @@ export interface PetpoojaConfig {
   updatedAt: string;
 }
 
+export type OrderSource = 'online' | 'manual_pos';
+export type PaymentMethod = 'cash' | 'upi' | 'card' | 'other';
+export type PaymentStatus = 'unpaid' | 'paid';
+
 export interface CafeOrder {
   id: string;
   orderNumber: string;
@@ -139,6 +143,8 @@ export interface CafeOrder {
   notes?: string;
   items: OrderLineItem[];
   subtotal: number;
+  discountAmount?: number;
+  discountReason?: string;
   taxPercentage: number;
   taxAmount: number;
   serviceChargePercentage: number;
@@ -146,6 +152,17 @@ export interface CafeOrder {
   packagingChargeAmount: number;
   totalAmount: number;
   status: OrderStatus;
+  source?: OrderSource;
+  paymentStatus?: PaymentStatus;
+  paymentMethod?: PaymentMethod;
+  paymentReference?: string;
+  paidAt?: string;
+  guestCount?: number;
+  tableReleasedAt?: string;
+  staffUid?: string;
+  staffName?: string;
+  kotPrintCount?: number;
+  billPrintCount?: number;
   posMode?: PosMode;
   petpoojaOrderId?: string;
   petpoojaSyncStatus?: 'not_applicable' | 'pending' | 'synced' | 'failed';
@@ -163,6 +180,8 @@ export interface KotTicket {
   orderId: string;
   orderNumber: string;
   customerId: string;
+  batchNumber?: number;
+  source?: OrderSource;
   customerName: string;
   customerPhone: string;
   orderType: OrderType;
@@ -246,6 +265,53 @@ export interface RewardRedemption {
   redeemedByStaffName?: string;
 }
 
+export type PrinterConnectionType =
+  | 'browser_iframe'
+  | 'local_bridge'
+  | 'native_webview'
+  | 'qz_tray';
+
+export type PrintDensity = 'light' | 'normal' | 'dark';
+
+export interface PrinterSettings {
+  printerName: string;
+  connectionType: PrinterConnectionType;
+  paperWidthMm: 58 | 80;
+  charWidth: number;
+  printDensity: PrintDensity;
+  autoCut: boolean;
+  feedLinesAfter: number;
+  logoEnabled: boolean;
+  showCustomerPhoneOnKot: boolean;
+  bridgeUrl: string;
+  defaultKotPrinter: string;
+  defaultBillPrinter: string;
+  autoPrintKotOnAccept: boolean;
+}
+
+export type PrintJobType = 'kot' | 'bill' | 'test';
+
+export type PrintStatus =
+  | 'ready'
+  | 'connecting'
+  | 'printing'
+  | 'printed'
+  | 'unavailable'
+  | 'failed';
+
+export interface PrintJob {
+  id: string;
+  type: PrintJobType;
+  referenceId: string;
+  orderNumber: string;
+  attempts: number;
+  isReprint: boolean;
+  status: PrintStatus;
+  error?: string;
+  createdAt: string;
+  completedAt?: string;
+}
+
 export interface CafeOffer {
   id: string;
   title: string;
@@ -289,6 +355,9 @@ export interface CafeSettings {
   muteNativeKotRingWhenPetpooja?: boolean;
   kotSoundEnabled: boolean;
   kotAutoAccept: boolean;
+
+  // Thermal Printer Settings
+  printerSettings?: PrinterSettings;
 
   // Loyalty Rules
   loyaltyEnabled: boolean;

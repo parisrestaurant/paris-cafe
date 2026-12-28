@@ -156,6 +156,13 @@ export default function AdminDashboardPage() {
                 Operations &amp; Storefront
               </p>
               <Link
+                href="/pos"
+                className="w-full flex items-center gap-2.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-[#2B0E12] hover:bg-[#F5DFC2] transition-colors"
+              >
+                <UtensilsCrossed className="w-4 h-4 shrink-0 text-[#45030D]" />
+                Manual POS
+              </Link>
+              <Link
                 href="/kot"
                 className="w-full flex items-center gap-2.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-[#2B0E12] hover:bg-[#F5DFC2] transition-colors"
               >
@@ -208,6 +215,13 @@ export default function AdminDashboardPage() {
             </div>
 
             <div className="flex lg:hidden items-center gap-1.5 flex-wrap">
+              <Link
+                href="/pos"
+                className="w-full flex items-center gap-2.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-[#2B0E12] hover:bg-[#F5DFC2] transition-colors"
+              >
+                <UtensilsCrossed className="w-4 h-4 shrink-0 text-[#45030D]" />
+                Manual POS
+              </Link>
               <Link
                 href="/kot"
                 className="inline-flex items-center gap-1 rounded-full border border-[#8C5214]/25 bg-[#FCF5EB] px-2.5 py-1.5 text-[11px] font-semibold text-[#2B0E12]"

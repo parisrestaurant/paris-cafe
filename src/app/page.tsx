@@ -63,6 +63,13 @@ export default function HomePage() {
     [items]
   );
   const featured = useMemo(() => items.filter((i) => i.isFeatured).slice(0, 6), [items]);
+  const homeMenuItems = useMemo(
+    () =>
+      featured.length > 0
+        ? featured
+        : items.filter((i) => i.isAvailable && !i.isSoldOut).slice(0, 8),
+    [featured, items]
+  );
   const activeOffers = useMemo(
     () => (settings.offers || []).filter((o) => o.isActive),
     [settings.offers]
@@ -560,30 +567,30 @@ export default function HomePage() {
         </section>
       )}
 
-      {/* Featured Dishes */}
-      {settings.menuAvailable && featured.length > 0 && (
+      {/* Featured Dishes / From Our Menu */}
+      {settings.menuAvailable && homeMenuItems.length > 0 && (
         <section className="mx-auto max-w-7xl px-3.5 sm:px-6 lg:px-8 space-y-3.5 sm:space-y-6">
           <div className="flex flex-row items-center sm:items-end justify-between gap-2 sm:gap-3 border-b border-[#8C5214]/15 pb-3 sm:pb-4">
             <div>
               <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.16em] text-[#8C5214]">
-                Guest Favourites
+                {featured.length > 0 ? 'Guest Favourites' : 'Fresh From Our Kitchen'}
               </p>
               <h2 className="font-display text-2xl sm:text-4xl font-semibold text-[#2B0E12]">
-                Featured Signatures
+                {featured.length > 0 ? 'Featured Signatures' : 'Explore Our Menu'}
               </h2>
             </div>
             <Link
               href="/menu"
               className="inline-flex items-center gap-1 text-xs sm:text-sm font-semibold text-[#45030D] hover:underline underline-offset-4 whitespace-nowrap shrink-0"
             >
-              <span className="sm:hidden">Full Menu</span>
-              <span className="hidden sm:inline">Full Digital Menu</span>
+              <span className="sm:hidden">More</span>
+              <span className="hidden sm:inline">View Full Menu</span>
               <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
             </Link>
           </div>
 
-          <div className="grid grid-cols-2 items-stretch gap-2.5 sm:gap-5 lg:grid-cols-3">
-            {featured.map((item) => (
+          <div className="grid grid-cols-2 items-stretch gap-2.5 sm:gap-5 lg:grid-cols-4">
+            {homeMenuItems.map((item) => (
               <MenuItemCard
                 key={item.id}
                 item={item}
@@ -592,6 +599,18 @@ export default function HomePage() {
                 onSelectForCustomize={setCustomizeItem}
               />
             ))}
+          </div>
+
+          <div className="flex justify-center pt-1">
+            <Link
+              href="/menu"
+              className="inline-flex items-center gap-2 rounded-full bg-[#45030D] px-6 py-3 text-xs sm:text-sm font-semibold text-[#FCF5EB] shadow-sm hover:bg-[#2B0E12] transition-colors tap-press"
+            >
+              <span>
+                More Items · View Full Menu ({items.length})
+              </span>
+              <ArrowRight className="w-4 h-4 shrink-0" />
+            </Link>
           </div>
         </section>
       )}

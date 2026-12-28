@@ -8,6 +8,7 @@ import { useCatalog } from '@/context/CatalogContext';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/Toast';
 import { CafeOffer, CafeSettings } from '@/types';
+import { PrinterSettingsCard } from '@/components/admin/PrinterSettingsCard';
 import { formatOperatingHoursRange, from12hParts, to12hParts } from '@/lib/utils';
 
 function TimePicker12h({
@@ -804,6 +805,11 @@ export function SettingsAdminTab() {
           ))}
         </div>
       </section>
+
+      <PrinterSettingsCard
+        settings={form}
+        onChange={(printerSettings) => setForm({ ...form, printerSettings })}
+      />
 
       <div className="flex justify-end">
         <button

@@ -51,22 +51,7 @@ export const DEFAULT_CAFE_SETTINGS: CafeSettings = {
     'Every genuine note helps fellow travellers and Madikeri locals discover our cafe. Share your honest experience on Google.',
   reviewPromptTiming: 'after_order',
 
-  offers: [
-    {
-      id: 'offer-morning',
-      title: 'Morning Pour & Croissant Pairing',
-      description: 'Pair any handcrafted Coorg cappuccino with a warm butter croissant for ₹299.',
-      badge: 'Morning Special',
-      isActive: true,
-    },
-    {
-      id: 'offer-loyalty',
-      title: '10-Visit Loyalty Card',
-      description: 'Collect 10 verified visit stamps in-cafe to unlock a complimentary signature treat.',
-      badge: 'Loyalty Perk',
-      isActive: true,
-    },
-  ],
+  offers: [],
   updatedAt: new Date('2026-01-01T00:00:00.000Z').toISOString(),
 };
 
